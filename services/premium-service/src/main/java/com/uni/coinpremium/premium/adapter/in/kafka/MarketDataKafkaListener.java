@@ -3,6 +3,7 @@ package com.uni.coinpremium.premium.adapter.in.kafka;
 import com.uni.coinpremium.contract.ExchangeRateEvent;
 import com.uni.coinpremium.contract.TickerEvent;
 import com.uni.coinpremium.contract.Topics;
+import com.uni.coinpremium.premium.application.exception.MarketDataUnavailableException;
 import com.uni.coinpremium.premium.application.port.out.FxRateHistory;
 import com.uni.coinpremium.premium.application.port.out.MarketDataRepository;
 import com.uni.coinpremium.premium.domain.FxRate;
@@ -61,7 +62,7 @@ public class MarketDataKafkaListener implements ConsumerSeekAware {
         }
     }
 
-    @KafkaListener(topics = Topics.EXCHANGE_RATE)
+    @KafkaListener(topics = Topics.EXCHANGE_RATE, containerFactory = FxRateListenerConfig.FACTORY)
     public void onExchangeRate(ConsumerRecord<String, String> record) {
         MDC.put(MDC_KAFKA_RECORD, location(record));
         try {
@@ -69,13 +70,17 @@ public class MarketDataKafkaListener implements ConsumerSeekAware {
             MDC.put(MDC_EVENT_ID, event.eventId());
             FxRate rate = new FxRate(event.rate(), event.publishedAt());
 
-            repository.saveFxRate(rate);   // 실시간 김프용 (Valkey) - 먼저
+            saveHistory(rate, event.eventId());   // 공백 보정용 (DB) - 실패해도 실시간 반영은 계속
+            repository.saveFxRate(rate);          // 실시간 김프용 (Valkey) - 실패 시 예외 → 재시도
             log.atInfo()
                     .addKeyValue("rate", event.rate())
                     .log("[kafka] 환율 반영 - rate={}", event.rate());
-
-            saveHistory(rate, event.eventId());   // 공백 보정용 (DB) - 실패해도 위 반영은 유지
+        } catch (MarketDataUnavailableException e) {
+            // 환율은 하루 1회라 건너뛰면 다음 고시까지 옛 값이 남는다 → 던져서 에러 핸들러가 재시도
+            log.warn("[kafka] 환율 저장소 장애 - 재시도 예정");
+            throw e;
         } catch (Exception e) {
+            // 파싱 실패 등 데이터 문제는 재시도해도 같으므로 기록 후 건너뜀
             log.warn("[kafka] 환율 메시지 처리 실패 - payload={}", record.value(), e);
         } finally {
             clearMdc();
