@@ -10,6 +10,7 @@ import com.uni.coinpremium.contract.Topics;
 import com.uni.coinpremium.premium.application.exception.MarketDataUnavailableException;
 import com.uni.coinpremium.premium.application.port.out.FxRateHistory;
 import com.uni.coinpremium.premium.application.port.out.MarketDataRepository;
+import com.uni.coinpremium.premium.application.service.FxRateResyncService;
 import com.uni.coinpremium.premium.domain.FxRate;
 import com.uni.coinpremium.premium.domain.PriceQuote;
 import eu.rekawek.toxiproxy.Proxy;
@@ -21,6 +22,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,7 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
         properties = {
                 "premium.backfill.cron=-",                  // 공백 보정 스케줄러 끄기
                 "premium.last-known.initial-delay=PT0S",    // 기억 갱신은 바로 시작
-                "premium.last-known.refresh-interval=PT1S"  // 테스트에선 1초마다
+                "premium.last-known.refresh-interval=PT1S", // 테스트에선 1초마다
+                "premium.fx-resync.initial-delay=PT1H"   // 이 클래스에선 스케줄러를 끄고 직접 호출 (#97 재시도 테스트와 섞이지 않게)
         }
 )
 @Import(TestcontainersConfig.class)
@@ -66,6 +71,12 @@ class ValkeyOutageTest {
 
     @Autowired
     FxRateHistory fxRateHistory;
+
+    @Autowired
+    StringRedisTemplate redis;   // Valkey 데이터 유실 재현용
+
+    @Autowired
+    FxRateResyncService fxRateResync;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -133,7 +144,7 @@ class ValkeyOutageTest {
         valkeyProxy.disable();
 
         // ready()의 1340보다 나중에 고시된 새 환율
-        Instant publishedAt = Instant.now();
+        Instant publishedAt = nowMillis();
         ExchangeRateEvent event = ExchangeRateEvent.of(FiatCurrency.USD, FiatCurrency.KRW,
                 new BigDecimal("1390"), RateSource.KOREAEXIM, publishedAt, publishedAt);
         kafka.send(Topics.EXCHANGE_RATE, jsonMapper.writeValueAsString(event)).get();
@@ -154,6 +165,35 @@ class ValkeyOutageTest {
                 .ignoreException(MarketDataUnavailableException.class)
                 .untilAsserted(() -> assertThat(marketData.findFxRate())
                         .hasValueSatisfying(r -> assertThat(r.rate()).isEqualByComparingTo("1390")));
+    }
+
+    @Test
+    @DisplayName("Valkey 환율이 사라지면 DB 이력에서 복구한다")
+    void fxRateRestoredWhenMissing() {
+        fxRateHistory.save(new FxRate(new BigDecimal("1400"), nowMillis()), "test-resync-missing");
+        redis.delete("fx:USD-KRW");   // 볼륨 삭제처럼 Valkey에서 환율 키가 사라진 상황 (키 이름은 ValkeyMarketDataRepository와 동일)
+
+        fxRateResync.resync();
+
+        assertThat(marketData.findFxRate())
+                .hasValueSatisfying(r -> assertThat(r.rate()).isEqualByComparingTo("1400"));
+    }
+
+    @Test
+    @DisplayName("Valkey 환율이 DB 이력보다 오래되면 최신으로 바꾼다")
+    void fxRateRefreshedWhenStale() {
+        // ready()에서 Valkey에 넣은 1340보다 나중에 고시된 환율이 DB에만 있는 상황
+        fxRateHistory.save(new FxRate(new BigDecimal("1410"), nowMillis()), "test-resync-stale");
+
+        fxRateResync.resync();
+
+        assertThat(marketData.findFxRate())
+                .hasValueSatisfying(r -> assertThat(r.rate()).isEqualByComparingTo("1410"));
+    }
+
+    /** Valkey는 밀리초까지만 저장하므로 DB(마이크로초)와 비교가 어긋나지 않게 맞춘다 */
+    private static Instant nowMillis() {
+        return Instant.now().truncatedTo(ChronoUnit.MILLIS);
     }
 
     private HttpResponse<String> getPremium() throws Exception {
