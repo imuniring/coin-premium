@@ -46,3 +46,6 @@ premium:
   last-known:
     initial-delay: 5s       # 기동 직후 기억이 빈 구간 (Valkey 장애 시 503 가능 구간)
     refresh-interval: 30s   # 인스턴스별 마지막 김프 갱신 주기 (ShedLock 없음)
+  fx-resync:
+    initial-delay: 10s   # 기동 직후엔 리스너가 환율 토픽을 처음부터 다시 읽는 중
+    interval: 1m         # Valkey 환율 유실 시 최대 복구 지연 (환율 키가 없으면 전 코인 503)
