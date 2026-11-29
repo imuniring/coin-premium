@@ -1,14 +1,19 @@
 package com.uni.coinpremium.premium;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import com.uni.coinpremium.contract.ExchangeRateEvent;
+import com.uni.coinpremium.contract.FiatCurrency;
+import com.uni.coinpremium.contract.RateSource;
+import com.uni.coinpremium.contract.Topics;
 import com.uni.coinpremium.premium.application.exception.MarketDataUnavailableException;
+import com.uni.coinpremium.premium.application.port.out.FxRateHistory;
 import com.uni.coinpremium.premium.application.port.out.MarketDataRepository;
 import com.uni.coinpremium.premium.domain.FxRate;
 import com.uni.coinpremium.premium.domain.PriceQuote;
 import eu.rekawek.toxiproxy.Proxy;
 import eu.rekawek.toxiproxy.model.ToxicDirection;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -24,6 +29,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.kafka.core.KafkaTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Valkey 장애 시 김프 조회 API 동작 (Toxiproxy로 장애 주입)
@@ -50,6 +57,15 @@ class ValkeyOutageTest {
 
     @Autowired
     MarketDataRepository marketData;
+
+    @Autowired
+    KafkaTemplate<String, String> kafka;   // Boot 기본 프로듀서 (String 직렬화)
+
+    @Autowired
+    JsonMapper jsonMapper;
+
+    @Autowired
+    FxRateHistory fxRateHistory;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -109,6 +125,35 @@ class ValkeyOutageTest {
 
         assertThat(response.statusCode()).isEqualTo(503);
         assertThat(response.body()).contains("\"code\":\"MARKET_DATA_UNAVAILABLE\"");
+    }
+
+    @Test
+    @DisplayName("Valkey 장애 중 받은 환율 이벤트는 유실되지 않고 복구 후 반영된다")
+    void fxRateEventSurvivesOutage() throws Exception {
+        valkeyProxy.disable();
+
+        // ready()의 1340보다 나중에 고시된 새 환율
+        Instant publishedAt = Instant.now();
+        ExchangeRateEvent event = ExchangeRateEvent.of(FiatCurrency.USD, FiatCurrency.KRW,
+                new BigDecimal("1390"), RateSource.KOREAEXIM, publishedAt, publishedAt);
+        kafka.send(Topics.EXCHANGE_RATE, jsonMapper.writeValueAsString(event)).get();
+
+        // 장애 중: 리스너가 재시도하는 동안에도 DB 이력은 먼저 저장돼 있어야 함
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(fxRateHistory.findLatestPublishedUpTo(publishedAt))
+                        .hasValueSatisfying(r -> assertThat(r.rate()).isEqualByComparingTo("1390")));
+
+        // 재시도가 여러 번 일어나도록 장애를 유지 (0s → 1s → 3s → 7s, 약 4번 시도)
+        Thread.sleep(8_000);
+
+        valkeyProxy.enable();
+
+        // 복구 후: 재시도 성공 → Valkey에 새 환율 반영
+        // (재연결 + 다음 재시도 차례까지 기다림, 백오프 최대 30초 고려)
+        await().atMost(Duration.ofSeconds(40))
+                .ignoreException(MarketDataUnavailableException.class)
+                .untilAsserted(() -> assertThat(marketData.findFxRate())
+                        .hasValueSatisfying(r -> assertThat(r.rate()).isEqualByComparingTo("1390")));
     }
 
     private HttpResponse<String> getPremium() throws Exception {
