@@ -15,6 +15,9 @@ dependencies {
     implementation(libs.resilience4j.spring.boot)   // 환율 API 재시도·서킷 브레이커
     implementation(libs.spring.aspectj)             // 어노테이션 기반 적용에 필요한 AOP
 
+    implementation(libs.openfeature.sdk)     // Feature Flag 표준 인터페이스
+    implementation(libs.openfeature.flagd)   // flagd 연결 구현체
+
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.testcontainers.junit)   // 리더 선출 테스트용 Valkey 컨테이너
     testImplementation(libs.testcontainers.toxiproxy)   // 환율 API 네트워크 장애 주입

@@ -21,6 +21,9 @@ dependencies {
 
     implementation(libs.springdoc)
 
+    implementation(libs.openfeature.sdk)     // Feature Flag 표준 인터페이스
+    implementation(libs.openfeature.flagd)   // flagd 연결 구현체
+
     jooqCodegen(libs.jooq.meta.extensions)
 
     testImplementation(libs.spring.boot.test)

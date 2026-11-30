@@ -5,6 +5,8 @@ archunit = "1.5.1"
 springdoc = "3.0.3"
 resilience4j = "2.4.0"
 shedlock = "7.9.0"
+openfeature-sdk = "1.23.0"
+openfeature-flagd = "0.15.0"
 
 [libraries]
 # Spring Boot 버전표(BOM): 아래 버전 없는 라이브러리들의 버전을 여기서 정해줌
@@ -49,6 +51,11 @@ springdoc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", vers
 # 외부 호출 복원력 (재시도, 서킷 브레이커)
 resilience4j-spring-boot = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
 spring-aspectj           = { module = "org.springframework.boot:spring-boot-starter-aspectj" }   # @Retry·@CircuitBreaker 어노테이션 동작용
+
+# Feature Flag (OpenFeature 표준 SDK + flagd 구현체)
+# flagd provider는 SDK를 provided로 선언하므로 SDK를 직접 추가해야 함
+openfeature-sdk   = { module = "dev.openfeature:sdk", version.ref = "openfeature-sdk" }
+openfeature-flagd = { module = "dev.openfeature.contrib.providers:flagd", version.ref = "openfeature-flagd" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
