@@ -78,3 +78,8 @@ collector:
   leader:
     ttl: 15s              # 열쇠 기한: 리더가 죽으면 최대 이만큼 뒤 대기조가 넘겨받음
     renew-interval: 5s    # 연장 주기: 기한 안에 세 번 시도 (두 번 놓쳐도 유지)
+  # Feature Flag (flagd, IN_PROCESS 방식)
+
+feature-flag:
+  host: 127.0.0.1   # localhost는 IPv6(::1)부터 시도해 첫 연결이 늦을 수 있음
+  port: 8015   # flagd 동기화 포트 (8013은 curl 조회용)
