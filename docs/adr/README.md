@@ -35,6 +35,7 @@
 | [0029](0029-valkey-outage.md) | Valkey 장애 대응: 짧은 대기와 마지막 값 기억 | 채택 |
 | [0030](0030-fx-rate-durability.md) | 환율 유실 방지: 이벤트 재시도와 DB 기반 자가 복구 | 채택 |
 | [0031](0031-mariadb-outage.md) | MariaDB 장애 대응: 쿼리 timeout과 이력 API 503 | 채택 |
+| [0032](0032-feature-flag.md) | Feature Flag: OpenFeature + flagd (IN_PROCESS) | 채택 |
 
 ## 템플릿
 

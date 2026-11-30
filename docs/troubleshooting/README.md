@@ -25,6 +25,10 @@
 | [021](021-serviceconnection-precedence.md) | @ServiceConnection이 프록시 주소 설정보다 우선함 | 테스트 |
 | [022](022-resync-masks-retry-test.md) | 자가 복구 스케줄러가 재시도 테스트를 가림 | 테스트 |
 | [023](023-timestamp-precision.md) | DB(마이크로초)와 Valkey(밀리초) 시각 정밀도 차이 | 코드 |
+| [024](024-docker-mount-dir-root.md) | Docker가 없는 마운트 폴더를 root로 만들어 파일을 못 만듦 | 로컬 인프라 |
+| [025](025-flagd-host-null.md) | flagd 주소가 null로 들어가 연결 실패가 반복됨 | 설정 |
+| [026](026-flagd-startup-logs.md) | 기동할 때마다 flagd 연결 ERROR, 연결 완료 로그가 두 번 | 로깅 |
+| [027](027-docs-pr-reverted-test-config.md) | 문서 PR에 옛 테스트 설정이 섞여 들어가 장애 테스트가 깨짐 | Git |
 
 ## 템플릿
 
