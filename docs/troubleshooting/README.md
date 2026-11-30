@@ -20,6 +20,11 @@
 | [016](016-squash-merge-branch-conflict.md) | squash merge 후 새 PR에서 충돌 발생 | Git |
 | [017](017-ssl-exception-classification.md) | SSL 예외 전체를 영구 실패로 분류해 연결 끊김까지 재시도 안 함 | 코드 |
 | [018](018-kafka-outage-blocks-websocket.md) | Kafka 장애 시 WebSocket 수신 스레드 블로킹 | 장애 |
+| [019](019-lettuce-command-queue.md) | Lettuce가 끊김 중 명령을 쌓아 두고, 복구 후에도 재연결을 기다림 | 장애 |
+| [020](020-dataaccessexception-import.md) | jOOQ·Spring DataAccessException import 혼동 | 코드 |
+| [021](021-serviceconnection-precedence.md) | @ServiceConnection이 프록시 주소 설정보다 우선함 | 테스트 |
+| [022](022-resync-masks-retry-test.md) | 자가 복구 스케줄러가 재시도 테스트를 가림 | 테스트 |
+| [023](023-timestamp-precision.md) | DB(마이크로초)와 Valkey(밀리초) 시각 정밀도 차이 | 코드 |
 
 ## 템플릿
 

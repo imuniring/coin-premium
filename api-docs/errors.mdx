@@ -23,3 +23,11 @@ title: "에러 코드"
 | `INVALID_PARAMETER` | 400 | from·to 형식 오류 | ISO-8601 UTC 사용 |
 | `UNSUPPORTED_SYMBOL` | 404 | 수집하지 않는 코인 | 지원 코인 확인 |
 | `MARKET_DATA_NOT_READY` | 503 | 시세·환율 준비 전 (`missing`에 누락 항목) | `Retry-After` 초 후 재시도 |
+| `MARKET_DATA_UNAVAILABLE` | 503 | 시세 저장소 일시 장애, 응답할 마지막 값도 없음 | 잠시 후 재시도 |
+| `HISTORY_UNAVAILABLE` | 503 | 추이 데이터 저장소 일시 장애 | 잠시 후 재시도 |
+
+## 일시 장애 중 응답
+
+- **현재 김프** (`GET /v1/coins/{symbol}/premium`): 시세 저장소에 장애가 나도 대부분 에러 대신 마지막으로 계산한 값을 `200`, `"stale": true`로 응답합니다. 각 시세의 `tradedAt`으로 얼마나 오래된 값인지 확인할 수 있습니다. 마지막 값도 없을 때만 `503 MARKET_DATA_UNAVAILABLE`입니다.
+- **김프 추이** (`GET /v1/coins/{symbol}/premium/history`): 추이 데이터 저장소 장애 시 `503 HISTORY_UNAVAILABLE`입니다. 현재 김프 조회는 영향을 받지 않습니다.
+- 두 코드 모두 일시적인 상태이므로, 몇 초 간격을 두고 재시도하세요.

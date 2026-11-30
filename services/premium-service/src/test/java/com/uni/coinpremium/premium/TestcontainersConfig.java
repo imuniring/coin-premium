@@ -25,7 +25,6 @@ public class TestcontainersConfig {
     private static final int MARIADB_PROXY_PORT = 8667;   // 두 번째
 
     @Bean
-    @ServiceConnection   // 컨테이너의 주소·계정을 spring.datasource.* 대신 자동 연결
     MariaDBContainer mariadb(Network network) {
         return new MariaDBContainer("mariadb:11.8")
                 .withNetwork(network)

@@ -2,6 +2,13 @@
 title: "변경 이력"
 ---
 
+<Update label="v0.2.0 (예정)" description="2단계 진행 중">
+  - 지원 코인 목록 `GET /v1/coins`, 코인 상세 `GET /v1/coins/{symbol}`
+  - 일시 장애 대응: 시세 저장소 장애 시 현재 김프를 마지막 값으로 응답 (`"stale": true`)
+  - 에러 코드 추가: `MARKET_DATA_UNAVAILABLE`, `HISTORY_UNAVAILABLE` (모두 503)
+  - 김프 추이: 수집이 끊긴 구간을 거래소 과거 1분 캔들로 자동 보정
+</Update>
+
 <Update label="v0.1.0" description="2026-11">
   - 현재 김프 조회 `GET /v1/coins/{symbol}/premium`
   - 김프 추이 조회 `GET /v1/coins/{symbol}/premium/history` (1m·1h·1d 캔들)
