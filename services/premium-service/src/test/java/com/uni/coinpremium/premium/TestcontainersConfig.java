@@ -25,7 +25,8 @@ public class TestcontainersConfig {
     private static final int MARIADB_PROXY_PORT = 8667;   // 두 번째
 
     @Bean
-    @ServiceConnection   // 컨테이너의 주소·계정을 spring.datasource.* 대신 자동 연결
+    // @ServiceConnection을 붙이지 않음: 붙이면 컨테이너에 직접 연결돼 Toxiproxy를 우회함 (#111)
+    // 연결 정보는 아래 mariadbProperties가 Toxiproxy 주소로 넣어 줌
     MariaDBContainer mariadb(Network network) {
         return new MariaDBContainer("mariadb:11.8")
                 .withNetwork(network)
