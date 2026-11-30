@@ -55,3 +55,8 @@ premium:
   fx-resync:
     initial-delay: 10s   # 기동 직후엔 리스너가 환율 토픽을 처음부터 다시 읽는 중
     interval: 1m         # Valkey 환율 유실 시 최대 복구 지연 (환율 키가 없으면 전 코인 503)
+
+# Feature Flag (flagd, IN_PROCESS 방식)
+feature-flag:
+  host: 127.0.0.1   # localhost는 IPv6(::1)부터 시도해 첫 연결이 늦을 수 있음
+  port: 8015        # flagd 동기화 포트 (8013은 curl 조회용)
