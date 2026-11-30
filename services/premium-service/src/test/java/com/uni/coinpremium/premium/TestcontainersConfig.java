@@ -16,17 +16,20 @@ import org.testcontainers.toxiproxy.ToxiproxyContainer;
 /**
  * 테스트 실행 시 MariaDB·Kafka·Valkey 컨테이너를 자동으로 띄우고 접속 정보를 Spring에 연결
  * - 이미지 버전은 docker-compose와 동일하게 맞춤
- * - Valkey는 Toxiproxy를 거쳐 연결 → 장애 테스트에서 지연·끊김을 주입할 수 있음 (평소엔 그대로 통과)
+ * - Valkey·MariaDB는 Toxiproxy를 거쳐 연결 → 장애 테스트에서 지연·끊김을 주입할 수 있음 (평소엔 그대로 통과)
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfig {
 
-    private static final int PROXY_PORT = 8666;   // Toxiproxy 컨테이너가 미리 열어 두는 첫 번째 포트
+    private static final int VALKEY_PROXY_PORT = 8666;    // Toxiproxy 컨테이너가 미리 열어 두는 포트 중 첫 번째
+    private static final int MARIADB_PROXY_PORT = 8667;   // 두 번째
 
     @Bean
     @ServiceConnection   // 컨테이너의 주소·계정을 spring.datasource.* 대신 자동 연결
-    MariaDBContainer mariadb() {
-        return new MariaDBContainer("mariadb:11.8");
+    MariaDBContainer mariadb(Network network) {
+        return new MariaDBContainer("mariadb:11.8")
+                .withNetwork(network)
+                .withNetworkAliases("mariadb");   // Toxiproxy가 "mariadb:3306"으로 접근
     }
 
     @Bean
@@ -59,7 +62,7 @@ public class TestcontainersConfig {
         valkey.start();
         toxiproxy.start();
         ToxiproxyClient client = new ToxiproxyClient(toxiproxy.getHost(), toxiproxy.getControlPort());
-        return client.createProxy("valkey", "0.0.0.0:" + PROXY_PORT, "valkey:6379");
+        return client.createProxy("valkey", "0.0.0.0:" + VALKEY_PROXY_PORT, "valkey:6379");
     }
 
     /** premium이 Valkey 대신 Toxiproxy 주소로 연결하게 */
@@ -67,7 +70,27 @@ public class TestcontainersConfig {
     DynamicPropertyRegistrar valkeyProperties(ToxiproxyContainer toxiproxy, Proxy valkeyProxy) {
         return registry -> {
             registry.add("spring.data.redis.host", toxiproxy::getHost);
-            registry.add("spring.data.redis.port", () -> toxiproxy.getMappedPort(PROXY_PORT));
+            registry.add("spring.data.redis.port", () -> toxiproxy.getMappedPort(VALKEY_PROXY_PORT));
+        };
+    }
+
+    /** MariaDB 장애 테스트에서 주입받아 지연·끊김을 거는 손잡이 */
+    @Bean
+    Proxy mariadbProxy(ToxiproxyContainer toxiproxy, MariaDBContainer mariadb) throws IOException {
+        mariadb.start();
+        toxiproxy.start();   // 이미 떠 있으면 그대로 둠
+        ToxiproxyClient client = new ToxiproxyClient(toxiproxy.getHost(), toxiproxy.getControlPort());
+        return client.createProxy("mariadb", "0.0.0.0:" + MARIADB_PROXY_PORT, "mariadb:3306");
+    }
+
+    /** premium이 MariaDB 대신 Toxiproxy 주소로 연결하게 (@ServiceConnection을 쓰면 직접 연결돼서 장애 주입이 안 됨) */
+    @Bean
+    DynamicPropertyRegistrar mariadbProperties(ToxiproxyContainer toxiproxy, MariaDBContainer mariadb, Proxy mariadbProxy) {
+        return registry -> {
+            registry.add("spring.datasource.url", () -> "jdbc:mariadb://" + toxiproxy.getHost() + ":"
+                    + toxiproxy.getMappedPort(MARIADB_PROXY_PORT) + "/" + mariadb.getDatabaseName());
+            registry.add("spring.datasource.username", mariadb::getUsername);
+            registry.add("spring.datasource.password", mariadb::getPassword);
         };
     }
 }
