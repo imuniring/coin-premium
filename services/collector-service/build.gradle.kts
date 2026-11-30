@@ -17,5 +17,6 @@ dependencies {
 
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.testcontainers.junit)   // 리더 선출 테스트용 Valkey 컨테이너
+    testImplementation(libs.testcontainers.toxiproxy)   // 환율 API 네트워크 장애 주입
     testImplementation(libs.archunit)
 }
