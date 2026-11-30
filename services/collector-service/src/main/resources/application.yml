@@ -37,6 +37,8 @@ exchange:
   koreaexim:
     url: https://oapi.koreaexim.go.kr/site/program/financial/exchangeJSON
     api-key: ${KOREAEXIM_API_KEY}
+    connect-timeout: 3s    # 연결 맺기 대기
+    request-timeout: 5s    # 응답 대기 (넘기면 재시도 대상)
 
 # 외부 API 호출 복원력 (ADR 0010 → Resilience4j 전환)
 resilience4j:

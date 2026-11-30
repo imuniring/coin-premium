@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-import javax.net.ssl.SSLException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -19,7 +18,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -34,13 +32,14 @@ public class KoreaEximClient implements ExchangeRateFetcher {
 
     private final KoreaEximProperties properties;
     private final JsonMapper jsonMapper;
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(3))
-            .build();
+    private final HttpClient httpClient;
 
     public KoreaEximClient(KoreaEximProperties properties, JsonMapper jsonMapper) {
         this.properties = properties;
         this.jsonMapper = jsonMapper;
+        this.httpClient =  HttpClient.newBuilder()
+                .connectTimeout(properties.connectTimeout())
+                .build();
     }
 
     @Override
@@ -48,7 +47,7 @@ public class KoreaEximClient implements ExchangeRateFetcher {
     @CircuitBreaker(name = "koreaexim", fallbackMethod = "circuitOpen")
     public Optional<ExchangeRateEvent> fetchUsdKrw(LocalDate date) {
         HttpRequest request = HttpRequest.newBuilder(buildUri(date))
-                .timeout(Duration.ofSeconds(5))   // 응답이 안 오면 무한 대기하지 않게
+                .timeout(properties.requestTimeout())   // 응답이 안 오면 무한 대기하지 않게
                 .GET()
                 .build();
         try {
