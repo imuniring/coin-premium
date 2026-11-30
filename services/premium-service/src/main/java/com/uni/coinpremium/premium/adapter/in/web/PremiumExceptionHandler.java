@@ -1,9 +1,6 @@
 package com.uni.coinpremium.premium.adapter.in.web;
 
-import com.uni.coinpremium.premium.application.exception.InvalidHistoryRangeException;
-import com.uni.coinpremium.premium.application.exception.MarketDataNotReadyException;
-import com.uni.coinpremium.premium.application.exception.MarketDataUnavailableException;
-import com.uni.coinpremium.premium.application.exception.UnsupportedSymbolException;
+import com.uni.coinpremium.premium.application.exception.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -63,6 +60,13 @@ public class PremiumExceptionHandler {
         log.warn("[premium] 시세 저장소 장애, 마지막 값도 없음: {}", e.getMessage());
         return problem(ErrorCode.MARKET_DATA_UNAVAILABLE,
                 "시세 저장소에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+    }
+
+    @ExceptionHandler(HistoryUnavailableException.class)
+    ProblemDetail handleHistoryUnavailable(HistoryUnavailableException e) {
+        log.warn("[premium] 이력 저장소 장애: {}", e.getMessage());
+        return problem(ErrorCode.HISTORY_UNAVAILABLE,
+                "추이 데이터를 일시적으로 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.");
     }
 
     // 모든 에러 응답을 같은 모양으로
