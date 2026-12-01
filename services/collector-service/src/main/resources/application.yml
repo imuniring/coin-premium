@@ -78,6 +78,8 @@ collector:
   leader:
     ttl: 15s              # 열쇠 기한: 리더가 죽으면 최대 이만큼 뒤 대기조가 넘겨받음
     renew-interval: 5s    # 연장 주기: 기한 안에 세 번 시도 (두 번 놓쳐도 유지)
+  collection:
+    reconcile-interval: PT5S   # 플래그 확인 주기 (플래그를 끈 뒤 최대 이만큼 늦게 멈춤). 리더 변경은 즉시 반영
   # Feature Flag (flagd, IN_PROCESS 방식)
 
 feature-flag:

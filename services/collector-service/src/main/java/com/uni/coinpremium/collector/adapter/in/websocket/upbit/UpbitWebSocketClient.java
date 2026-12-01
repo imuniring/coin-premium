@@ -29,6 +29,11 @@ public class UpbitWebSocketClient extends ExchangeWebSocketClient {
     }
 
     @Override
+    public Exchange exchange() {
+        return Exchange.UPBIT;
+    }
+
+    @Override
     protected String name() {
         return "upbit";
     }
