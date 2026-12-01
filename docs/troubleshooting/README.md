@@ -29,6 +29,7 @@
 | [025](025-flagd-host-null.md) | flagd 주소가 null로 들어가 연결 실패가 반복됨 | 설정 |
 | [026](026-flagd-startup-logs.md) | 기동할 때마다 flagd 연결 ERROR, 연결 완료 로그가 두 번 | 로깅 |
 | [027](027-docs-pr-reverted-test-config.md) | 문서 PR에 옛 테스트 설정이 섞여 들어가 장애 테스트가 깨짐 | Git |
+| [028](028-flagd-ready-twice.md) | 핸들러를 provider 등록 전에 달아도 flagd 연결 완료 로그가 두 번 | 로깅 |
 
 ## 템플릿
 

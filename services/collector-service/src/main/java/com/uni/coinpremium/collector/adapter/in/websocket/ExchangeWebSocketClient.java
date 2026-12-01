@@ -1,5 +1,6 @@
 package com.uni.coinpremium.collector.adapter.in.websocket;
 
+import com.uni.coinpremium.contract.Exchange;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -46,10 +47,13 @@ public abstract class ExchangeWebSocketClient {
     private volatile WebSocket webSocket;
     private volatile Instant lastMessageAt = Instant.now();
     private volatile String connectionId;   // 현재 연결 ID (좀비 감지 로그용)
-    private volatile boolean active;         // 지금 수집 중인가 (리더일 때 true)
+    private volatile boolean active;         // 지금 수집 중인가 (CollectionReconciler가 켜고 끔)
     private volatile int session;            // 켤 때마다 증가. 이전 세대의 연결·재연결 작업을 무시하는 데 사용
 
     // ===== 자식 클래스가 구현하는 부분 =====
+
+    /** 수집 대상 거래소 (수집 ON/OFF 판단에 사용) */
+    public abstract Exchange exchange();
 
     /** 로그용 거래소 이름 */
     protected abstract String name();
@@ -74,7 +78,12 @@ public abstract class ExchangeWebSocketClient {
                 WATCHDOG_INTERVAL.toSeconds(), WATCHDOG_INTERVAL.toSeconds(), TimeUnit.SECONDS);
     }
 
-    /** 수집 시작 (여러 번 호출해도 안전). 리더가 됐을 때 LeaderElection이 호출 */
+    /** 지금 수집 중인가 */
+    public boolean isActive() {
+        return active;
+    }
+
+    /** 수집 시작 (여러 번 호출해도 안전). 리더 ∧ 플래그 on일 때 CollectionReconciler가 호출 */
     public synchronized void activate() {
         if (active) {
             return;
@@ -87,7 +96,7 @@ public abstract class ExchangeWebSocketClient {
         connect(s);
     }
 
-    /** 수집 중단 (다시 activate 가능). 리더를 잃었을 때 호출 */
+    /** 수집 중단 (다시 activate 가능). 리더를 잃었거나 플래그 off일 때 CollectionReconciler가 호출 */
     public synchronized void deactivate() {
         if (!active) {
             return;

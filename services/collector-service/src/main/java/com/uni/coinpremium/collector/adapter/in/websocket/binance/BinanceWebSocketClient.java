@@ -29,6 +29,11 @@ public class BinanceWebSocketClient extends ExchangeWebSocketClient {
     }
 
     @Override
+    public Exchange exchange() {
+        return Exchange.BINANCE;
+    }
+
+    @Override
     protected String name() {
         return "binance";
     }
