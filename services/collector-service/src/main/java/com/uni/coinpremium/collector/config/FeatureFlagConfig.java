@@ -32,15 +32,17 @@ public class FeatureFlagConfig {
                 .build());
 
         OpenFeatureAPI api = OpenFeatureAPI.getInstance();
-        // 연결을 기다리지 않음: setProviderAndWait는 flagd가 없으면 예외 → 앱 기동 실패
-        api.setProvider(provider);
 
-        Client client = api.getClient();
-        client.onProviderReady(e -> log.info("[flag] flagd 연결 완료 - {}:{}", props.host(), props.port()))
+        // 핸들러를 provider 등록 "전에" 단다
+        // 등록 시점에 이미 READY면 핸들러가 즉시 한 번 더 실행돼, 연결 완료 로그가 두 번 찍힐 수 있음
+        api.onProviderReady(e -> log.info("[flag] flagd 연결 완료 - {}:{}", props.host(), props.port()))
                 .onProviderConfigurationChanged(e -> log.info("[flag] 플래그 변경 - {}", e.getFlagsChanged()))
                 .onProviderStale(e -> log.warn("[flag] flagd 연결 끊김 - 마지막으로 받은 값으로 평가 중"))
                 .onProviderError(e -> log.error("[flag] flagd 연결 실패 - {}", e.getMessage()));
-        return client;
+
+        // 연결을 기다리지 않음: setProviderAndWait는 flagd가 없으면 예외 → 앱 기동 실패
+        api.setProvider(provider);
+        return api.getClient();
     }
 
     /** 앱 종료 시 provider 정리 (flagd gRPC 연결 닫기) */
