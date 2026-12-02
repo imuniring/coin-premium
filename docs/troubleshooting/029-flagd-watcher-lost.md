@@ -48,6 +48,15 @@ flagd 로그(이틀 전):
 
 **어제는 됐던 이유**: 다른 PC(노트북)의 flagd 컨테이너는 감시가 정상이었다. 감시가 끊긴 컨테이너는 데스크탑에만 있었다.
 
+## 재현 (2026-12-02, #117)
+떠 있는 flagd에서 파일을 2초 동안 치웠다가 되돌리자 같은 에러가 났다.
+
+```bash
+mv config/flagd/flags.flagd.json /tmp/flags.bak; sleep 2; mv /tmp/flags.bak config/flagd/flags.flagd.json
+docker logs coin-flagd --since 1m 2>&1 | grep -i "restoring watcher"
+# error restoring watcher, file may have been deleted: ... no such file or directory
+```
+
 ## 해결
 flagd를 재시작해 파일을 다시 읽고 감시를 다시 건다.
 
@@ -68,4 +77,5 @@ docker restart coin-flagd
 - **플래그를 바꾼 뒤에는 flagd가 새 값을 답하는지 curl로 확인한다.** 앱 로그만으로는 알 수 없다. 감시가 끊겨도 에러가 계속 나지 않고, 재연결로 반영된 값은 `플래그 변경` 로그도 없다.
 - flagd가 떠 있는 동안 **플래그 파일이 지워질 수 있는 작업**(파일이 없는 브랜치로 전환, `git stash` 등)을 했다면 flagd를 재시작한다.
 - PC를 옮겨 작업을 시작할 때 오래 떠 있던 컨테이너는 상태를 모른다. `docker ps`로 가동 시간을 보고, flagd는 재시작해도 부담이 없다 (앱은 마지막 값으로 버틴다).
-- 운영에서 감시 중단을 자동으로 알아채는 방법(파일 내용과 flagd 응답 비교 등)은 flagd 장애 테스트 이슈에서 다룬다.
+- 테스트·스크립트로 플래그 파일을 바꿀 때는 **임시 파일에 쓴 뒤 바꿔치기**한다 (에디터와 같은 방식). `FlagdOutageTest`를 처음 만들 때 내용을 덮어쓰는 방식(비운 뒤 쓰기)을 썼더니, 이후 변경이 반영되지 않는 테스트가 생겼다. 에러 로그 없이 flagd가 이전 값을 답했다. 비워진 순간의 파일을 읽은 것으로 추정한다.
+- **감시 중단 자동 감지는 만들지 않는다 (#117).** 지금은 flagd 한 대에 운영자가 손으로 바꾸는 킬 스위치라, "바꾼 뒤 curl로 확인" 절차로 충분하다. 플래그 저장소를 바꾸는 7단계(클라우드)에서 다시 본다.
