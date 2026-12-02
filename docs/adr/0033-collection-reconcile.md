@@ -2,7 +2,7 @@
 
 - 상태: 채택
 - 날짜: 2026-12-01
-- 관련: #113, ADR 0032
+- 관련: #113, #115, ADR 0032
 
 ## 맥락
 - ADR 0032로 운영 플래그 `collect-upbit`, `collect-binance`를 만들었지만, collector는 아직 플래그를 읽지 않았다.
@@ -77,3 +77,18 @@ LeaderElection ──onGranted──▶ reconciler.leaderGranted()  ─┐
 - reconcile이 5초마다 플래그를 평가한다. IN_PROCESS라 메모리 조회뿐이어서 비용은 무시할 수준이다.
 - `ExchangeWebSocketClient`에 `exchange()`가 생겨 기존 `name()`과 겹친다. 리팩토링 목록의 "ExchangeWebSocketClient 쪼개기" 때 정리한다.
 - `state: DISABLED`는 SDK가 에러로 처리하지 않아 기본값(on)으로 평가되는 것으로 소스상 확인했다. flagd provider가 실제로 돌려주는 값은 flagd 장애 테스트 이슈에서 실측한다.
+
+## 추가: premium 백필 일시정지 (#115)
+같은 패턴을 premium 백필(`backfill-enabled`)에 적용했다. 다만 reconcile 루프는 두지 않았다.
+
+| | collector 수집 | premium 백필 |
+| --- | --- | --- |
+| 끄는 대상 | 계속 열려 있는 WebSocket 연결 | 10분마다 한 번 도는 작업 |
+| 확인 시점 | reconcile 루프 (5초) | 회차 시작 시 (`BackfillScheduler.run()`) |
+| 끄면 | 연결을 닫아야 함 | 그 회차를 건너뛰면 끝 |
+
+- `BackfillSwitch` 포트 + `FlagdBackfillSwitch` 어댑터. 평가 실패는 기본값 on.
+- 10분에 한 번 불리므로 실패 로그는 상태 변화가 아니라 실패할 때마다 남긴다.
+- 확인 위치는 ShedLock·MDC 안쪽이다. 건너뛴 회차도 한 대에서 `jobId`와 함께 `[backfill] 플래그 off - 이번 회차 건너뜀`으로 남는다.
+- 실행 중인 백필은 끊지 않는다 (회차 단위 판단).
+- 백필은 최근 6시간(`premium.backfill.lookback`)만 검사한다. 6시간 넘게 꺼 두면 다시 켜도 그보다 오래된 공백은 채우지 않는다 (4단계 일일 배치 대상).
