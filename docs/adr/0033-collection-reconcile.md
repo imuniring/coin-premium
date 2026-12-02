@@ -76,7 +76,7 @@ LeaderElection ──onGranted──▶ reconciler.leaderGranted()  ─┐
 - 플래그를 끈 뒤 실제로 멈추기까지 최대 reconcile 주기(5초)만큼 늦다.
 - reconcile이 5초마다 플래그를 평가한다. IN_PROCESS라 메모리 조회뿐이어서 비용은 무시할 수준이다.
 - `ExchangeWebSocketClient`에 `exchange()`가 생겨 기존 `name()`과 겹친다. 리팩토링 목록의 "ExchangeWebSocketClient 쪼개기" 때 정리한다.
-- `state: DISABLED`는 SDK가 에러로 처리하지 않아 기본값(on)으로 평가되는 것으로 소스상 확인했다. flagd provider가 실제로 돌려주는 값은 flagd 장애 테스트 이슈에서 실측한다.
+- `state: DISABLED`는 기본값(on)으로 평가된다 (#117 실측: `value=true, reason=DISABLED`, errorCode 없음). 에러가 아니므로 어댑터의 평가 실패 로그도 남지 않는다. 운영자가 DISABLED로 끄려 하면 조용히 켜지므로 ADR 0032 운영 주의를 따른다.
 
 ## 추가: premium 백필 일시정지 (#115)
 같은 패턴을 premium 백필(`backfill-enabled`)에 적용했다. 다만 reconcile 루프는 두지 않았다.

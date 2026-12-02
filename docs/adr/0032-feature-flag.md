@@ -66,15 +66,17 @@ C, IN_PROCESS, 서비스별.
 | --- | --- |
 | 플래그 파일 수정 → flagd 조회값 | 재시작 없이 반영 |
 | 플래그 파일 수정 → 앱 | 변경 이벤트 수신 (`[flag] 플래그 변경 - [collect-binance]`) |
-| flagd 없이 앱 기동 | 기동 성공, 연결 전까지 코드 기본값 |
+| flagd 없이 앱 기동 | 기동 성공, 연결 전까지 코드 기본값. flagd가 뒤늦게 뜨면 자동 연결 후 실제 값 (#117) |
+| 앱 실행 중 flagd 장애 | 마지막 값 유지: STALE → ERROR(10초 뒤)가 돼도 유지 (#117) |
+| 장애 중 플래그 변경 후 복구 | 재연결 시 바뀐 값 반영 (#117) |
 | 앱 실행 중 flagd 재기동 | 앱 재시작 없이 자동 재연결 |
 | 앱 기동 시 연결 ERROR 로그 | 매번 → 없음 |
 
-검증: 수동 확인 (curl, 앱 로그). "flagd 장애 중 마지막 값 유지"는 후속 flagd 장애 테스트 이슈에서 자동 테스트로 검증한다.
+검증: 수동 확인 (curl, 앱 로그) + `FlagdOutageTest` (#117, Testcontainers flagd + Toxiproxy).
 
 ## 운영 시 주의
 - **끌 때는 `defaultVariant`를 `"off"`로 바꾼다.**
-- `state: "DISABLED"`는 끄기가 아니다. flagd는 `reason: DISABLED`와 빈 variant를 응답하고, 앱이 받는 값은 SDK 해석에 따른다 (코드 기본값 on으로 평가될 수 있음).
+- **`state: "DISABLED"`는 끄기가 아니라 켜기가 된다.** 앱은 코드 기본값(on)을 받는다 (실측: `value=true, reason=DISABLED, variant=null`, errorCode 없음). 에러가 아니라서 어댑터의 평가 실패 경고 로그도 남지 않는다 (#117).
 - 없는 플래그 키는 `not_found` → 코드 기본값이 쓰인다.
 - 코드 기본값은 항상 "평소 상태(on)"로 둔다. flagd 장애가 서비스 중단이 되지 않게 하기 위해서다.
 - **바꾼 뒤에는 curl(8013)로 flagd가 새 값을 답하는지 확인한다.** 플래그 파일이 1초 넘게 사라지면 flagd의 파일 감시가 영구히 멈추고, 그 뒤로는 에러 없이 옛날 값으로 답한다 (트러블슈팅 029).
@@ -82,6 +84,6 @@ C, IN_PROCESS, 서비스별.
 
 ## 트레이드오프
 - 운영할 인프라가 하나 늘고, flagd는 단일 인스턴스다.
-- 앱이 **flagd 없이 처음 뜨면** 받은 정의가 없어 기본값(on)으로 동작한다. 수집을 꺼 둔 상태에서 flagd와 앱이 함께 재시작되면 수집이 다시 켜질 수 있다.
-- `OpenFeatureAPI`는 JVM 전체 싱글톤이다. 테스트에서 Spring 컨텍스트가 여러 개 뜨면 provider를 공유하고, 한 컨텍스트가 닫힐 때의 `shutdown()`이 다른 컨텍스트에 영향을 줄 수 있다. 플래그 값을 읽는 코드가 생기는 후속 이슈에서 다시 본다.
+- 앱이 **flagd 없이 처음 뜨면** 받은 정의가 없어 기본값(on)으로 동작한다. 수집을 꺼 둔 상태에서 flagd와 앱이 함께 재시작되면 수집이 다시 켜질 수 있다. flagd가 뒤늦게 뜨면 자동으로 연결되어 실제 값으로 돌아온다 (#117).
+- `OpenFeatureAPI`는 JVM 전체 싱글톤이다. 테스트에서 Spring 컨텍스트가 여러 개 뜨면 provider를 공유하고, 한 컨텍스트가 닫힐 때의 `shutdown()`이 다른 컨텍스트에 영향을 줄 수 있다. 그래서 flagd를 직접 다루는 테스트(`FlagdOutageTest`)는 Spring을 띄우지 않고 별도 domain(`api.setProvider(domain, …)`, `api.getClient(domain)`)을 써서 기본 provider를 건드리지 않는다. 끝날 때도 `api.shutdown()` 대신 그 domain만 정리한다 (#117).
 - 플래그는 **사람이 리뷰 없이** 실행 중에 바꾸는 값이다. 정확성에 영향을 주는 기준값(예: `maxQuoteAge`)은 플래그로 빼지 않고 yml에 둔다.
