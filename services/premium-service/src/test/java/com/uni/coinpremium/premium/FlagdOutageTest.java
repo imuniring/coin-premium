@@ -150,6 +150,28 @@ class FlagdOutageTest {
         assertThat(client.getProviderState()).isEqualTo(ProviderState.READY);
     }
 
+    @Test
+    @DisplayName("d. flagd 없이 시작하면 기본값(on)으로 동작하고, flagd가 뜨면 실제 값(off)을 받는다")
+    void startsWithDefaultWithoutFlagd() throws IOException {
+        flagdProxy.disable();   // 앱이 뜰 때 flagd에 닿지 않음 (파일은 off)
+
+        api.setProvider(domain, newProvider());   // 운영과 같이 기다리지 않고 등록 (FeatureFlagConfig)
+
+        // 받은 정의가 없으니 기본값 on: 꺼 둔 스위치가 켜지는 알려진 한계 (ADR 0032 트레이드오프)
+        assertThat(backfillSwitch.isEnabled()).isTrue();
+
+        // 초기화 대기(deadline × 2 = 4초)가 지나 포기한 뒤에도 기본값 유지
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> client.getProviderState() != ProviderState.NOT_READY);
+        assertThat(backfillSwitch.isEnabled()).isTrue();
+
+        flagdProxy.enable();   // 뒤늦게 flagd가 뜸
+
+        // 백그라운드 재연결로 실제 값을 받아 옴
+        await().atMost(RECOVERY).until(() -> !backfillSwitch.isEnabled());
+        assertThat(client.getProviderState()).isEqualTo(ProviderState.READY);
+    }
+
     private static FlagdProvider newProvider() {
         return new FlagdProvider(FlagdOptions.builder()
                 .resolverType(Config.Resolver.IN_PROCESS)
