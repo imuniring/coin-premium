@@ -7,6 +7,7 @@ resilience4j = "2.4.0"
 shedlock = "7.9.0"
 openfeature-sdk = "1.23.0"
 openfeature-flagd = "0.15.0"
+spring-cloud = "2025.1.4"   # Spring Boot 4.1.2 지원 릴리스 (gateway 5.0.4)
 
 [libraries]
 # Spring Boot 버전표(BOM): 아래 버전 없는 라이브러리들의 버전을 여기서 정해줌
@@ -56,6 +57,11 @@ spring-aspectj           = { module = "org.springframework.boot:spring-boot-star
 # flagd provider는 SDK를 provided로 선언하므로 SDK를 직접 추가해야 함
 openfeature-sdk   = { module = "dev.openfeature:sdk", version.ref = "openfeature-sdk" }
 openfeature-flagd = { module = "dev.openfeature.contrib.providers:flagd", version.ref = "openfeature-flagd" }
+
+# Spring Cloud 버전표(BOM): gateway 모듈에서만 사용
+spring-cloud-bom = { module = "org.springframework.cloud:spring-cloud-dependencies", version.ref = "spring-cloud" }
+# 서블릿(WebMVC) 기반 gateway. WebFlux판은 spring-cloud-starter-gateway-server-webflux
+spring-cloud-gateway-webmvc = { module = "org.springframework.cloud:spring-cloud-starter-gateway-server-webmvc" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

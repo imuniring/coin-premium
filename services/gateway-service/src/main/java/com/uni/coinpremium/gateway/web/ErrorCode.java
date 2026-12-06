@@ -1,0 +1,23 @@
+package com.uni.coinpremium.gateway.web;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * gateway가 직접 만드는 에러 코드 (클라이언트는 code로 분기, 문구는 바뀔 수 있음)
+ * premium이 만든 에러(400, 404, 503 등)는 gateway가 손대지 않고 그대로 전달한다.
+ */
+public enum ErrorCode {
+
+    UPSTREAM_UNAVAILABLE(HttpStatus.BAD_GATEWAY),   // 502: premium에 연결 자체가 안 됨 (꺼짐, 포트 닫힘)
+    UPSTREAM_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT);   // 504: 정해진 시간 안에 연결·응답이 오지 않음
+
+    private final HttpStatus status;
+
+    ErrorCode(HttpStatus status) {
+        this.status = status;
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+}

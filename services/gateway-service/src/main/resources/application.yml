@@ -1,0 +1,47 @@
+server:
+  port: 8083   # 8080 kafka-ui(다른 프로젝트), 8081 premium, 8082 collector
+
+spring:
+  application:
+    name: gateway-service
+  threads:
+    virtual:
+      enabled: true   # 요청마다 premium 응답을 기다리며 스레드가 묶이므로 가상 스레드로 부담을 줄임
+  mvc:
+    problemdetails:
+      enabled: true
+  http:
+    clients:
+      # gateway가 premium을 부를 때 쓰는 HTTP 클라이언트(RestClient)의 대기 한도
+      connect-timeout: 1s   # 연결 맺기 대기 (같은 서버 안이라 평소 1ms 남짓, 넘으면 504)
+      read-timeout: 5s      # 응답 대기 (premium DB 쿼리 한도 3s + 여유, 넘으면 504)
+  cloud:
+    discovery:
+      enabled: false   # 서비스 탐색(Eureka 등) 안 씀: premium은 고정 주소. 켜 두면 health에 UNKNOWN 항목이 생김
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: premium
+              uri: ${gateway.premium-url}
+              predicates:
+                - Path=/v1/**   # 경로는 그대로 전달 (/v1/coins → premium의 /v1/coins)
+              filters:
+                # premium도 같은 값을 응답 헤더에 넣어 돌려줌 → gateway가 이미 넣은 헤더와 두 줄로 겹치므로 premium 쪽을 지운다
+                - RemoveResponseHeader=X-Request-Id
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "   # 텍스트 로그 줄마다 requestId 표시 (없으면 빈칸)
+
+gateway:
+  premium-url: http://localhost:8081   # 고정 주소 (premium 여러 대로 나눠 보내기는 7단계 검토)
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: always   # 로컬 확인용. 외부 노출 시 제한 필요
