@@ -1,0 +1,62 @@
+package com.uni.coinpremium.gateway.web;
+
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.ResourceAccessException;
+
+/**
+ * premium 호출 실패 → 502/504 ProblemDetail 변환
+ * - gateway는 RestClient로 premium을 부르고, 네트워크 문제(IOException)는 ResourceAccessException으로 감싸져 올라온다
+ * - 원인(cause)을 따라가서 시간 초과면 504, 그 밖의 연결 실패면 502
+ */
+@RestControllerAdvice
+public class GatewayExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GatewayExceptionHandler.class);
+
+    @ExceptionHandler(ResourceAccessException.class)
+    public ResponseEntity<ProblemDetail> handleUpstreamFailure(ResourceAccessException e) {
+        ErrorCode code = isTimeout(e) ? ErrorCode.UPSTREAM_TIMEOUT : ErrorCode.UPSTREAM_UNAVAILABLE;
+        // 원인 클래스까지 남겨야 "꺼져 있었나, 느렸나"를 로그로 구분할 수 있음
+        log.warn("[gateway] premium 호출 실패 ({}) - {}: {}",
+                code, rootCause(e).getClass().getSimpleName(), rootCause(e).getMessage());
+        String detail = code == ErrorCode.UPSTREAM_TIMEOUT
+                ? "내부 서비스 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."
+                : "내부 서비스에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.";
+        return ResponseEntity.status(code.status()).body(problem(code, detail));
+    }
+
+    // 예외 사슬 어딘가에 "시간 초과" 예외가 있으면 504
+    // - HttpTimeoutException: JDK HttpClient의 응답 대기 초과 (연결 대기 초과인 HttpConnectTimeoutException도 이 하위 타입)
+    // - SocketTimeoutException: 다른 HTTP 클라이언트로 바꿨을 때의 시간 초과
+    static boolean isTimeout(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof HttpTimeoutException || t instanceof SocketTimeoutException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Throwable rootCause(Throwable e) {
+        Throwable t = e;
+        while (t.getCause() != null && t.getCause() != t) {
+            t = t.getCause();
+        }
+        return t;
+    }
+
+    // 모든 에러 응답을 같은 모양으로 (premium과 같은 형식: code 속성)
+    private static ProblemDetail problem(ErrorCode code, String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(code.status(), detail);
+        problem.setProperty("code", code.name());
+        return problem;
+    }
+}
