@@ -9,12 +9,14 @@ services:
       MARIADB_DATABASE: ${MARIADB_DATABASE}
       MARIADB_USER: ${MARIADB_USER}
       MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      GATEWAY_DB_PASSWORD: ${GATEWAY_DB_PASSWORD}   # gateway 전용 DB 사용자 (init 스크립트에서 사용)
     command:
       - --character-set-server=utf8mb4        # 이모지·다국어 안전
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+00:00            # DB는 UTC로 저장, 표시할 때 KST 변환
     volumes:
       - mariadb-data:/var/lib/mysql           # 컨테이너 지워도 데이터 유지
+      - ./config/mariadb/init:/docker-entrypoint-initdb.d:ro   # 볼륨을 처음 만들 때만 자동 실행되는 초기화 스크립트
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s

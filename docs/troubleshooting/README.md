@@ -31,6 +31,7 @@
 | [027](027-docs-pr-reverted-test-config.md) | 문서 PR에 옛 테스트 설정이 섞여 들어가 장애 테스트가 깨짐 | Git |
 | [028](028-flagd-ready-twice.md) | 핸들러를 provider 등록 전에 달아도 flagd 연결 완료 로그가 두 번 | 로깅 |
 | [029](029-flagd-watcher-lost.md) | 플래그 파일을 바꿔도 flagd가 옛날 값으로 답함 (파일 감시 영구 중단) | 로컬 인프라 |
+| [030](030-env-missing-newline.md) | .env에 한 줄 추가했는데 환경변수가 없다고 나옴 (마지막 줄 줄바꿈 없음) | 로컬 환경 |
 
 ## 템플릿
 

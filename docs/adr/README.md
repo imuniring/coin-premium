@@ -38,6 +38,7 @@
 | [0032](0032-feature-flag.md) | Feature Flag: OpenFeature + flagd (IN_PROCESS) | 채택 |
 | [0033](0033-collection-reconcile.md) | 거래소별 수집 ON/OFF: 한 곳에서 판단하는 reconcile 루프 | 채택 |
 | [0034](0034-gateway.md) | API 정문: Spring Cloud Gateway (WebMVC판) | 채택 |
+| [0035](0035-api-key-auth.md) | API Key 인증: 지문(SHA-256) 저장 + Spring Security | 채택 |
 
 ## 템플릿
 

@@ -5,14 +5,19 @@ import java.net.http.HttpTimeoutException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.client.ResourceAccessException;
 
 /**
- * premium 호출 실패 → 502/504 ProblemDetail 변환
+ * gateway가 직접 만드는 에러 → ProblemDetail 변환
+ * 1) 인증 실패 → 401 (ProblemAuthenticationEntryPoint가 여기로 넘김)
+ * 2) premium 호출 실패 → 502/504
  * - gateway는 RestClient로 premium을 부르고, 네트워크 문제(IOException)는 ResourceAccessException으로 감싸져 올라온다
  * - 원인(cause)을 따라가서 시간 초과면 504, 그 밖의 연결 실패면 502
  */
@@ -20,6 +25,20 @@ import org.springframework.web.client.ResourceAccessException;
 public class GatewayExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayExceptionHandler.class);
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ProblemDetail> handleAuthenticationFailure(AuthenticationException e) {
+        // 키 없이 인증이 필요한 경로에 오면 Spring Security가 InsufficientAuthenticationException을 만든다
+        ErrorCode code = e instanceof InsufficientAuthenticationException
+                ? ErrorCode.API_KEY_MISSING
+                : ErrorCode.API_KEY_INVALID;
+        String detail = code == ErrorCode.API_KEY_MISSING
+                ? "X-API-Key 헤더가 필요합니다."
+                : "유효한 API Key가 아닙니다.";   // 만료·폐기·없음을 구분해 알려 주지 않음 (이유는 서버 로그에)
+        return ResponseEntity.status(code.status())
+                .header(HttpHeaders.WWW_AUTHENTICATE, "ApiKey header=\"X-API-Key\"")   // 401이면 "어떻게 인증하나"를 알려 주는 표준 헤더
+                .body(problem(code, detail));
+    }
 
     @ExceptionHandler(ResourceAccessException.class)
     public ResponseEntity<ProblemDetail> handleUpstreamFailure(ResourceAccessException e) {
