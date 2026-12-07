@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * 테스트용 가짜 premium (JDK 내장 HTTP 서버, 의존성 추가 없음)
  * - /v1/coins       : 200, 받은 X-Request-Id를 기억하고 응답 헤더에도 넣어 돌려줌 (진짜 premium과 같은 동작)
+ *                     받은 X-API-Key도 기억 (gateway가 지웠는지 확인용)
  * - /v1/unavailable : 503 problem+json (premium이 만든 에러를 gateway가 그대로 전달하는지 확인용)
  * - /v1/slow        : 정해진 시간 뒤에 200 (gateway 응답 대기 초과 확인용)
  */
@@ -22,6 +23,7 @@ class FakePremium {
 
     private final HttpServer server;
     private final AtomicReference<String> lastRequestId = new AtomicReference<>();
+    private final AtomicReference<String> lastApiKey = new AtomicReference<>();
 
     FakePremium() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);   // 0 = 빈 포트 아무거나
@@ -40,6 +42,11 @@ class FakePremium {
         return lastRequestId.get();
     }
 
+    /** premium까지 X-API-Key가 넘어왔는지 (넘어오면 안 됨) */
+    String lastApiKey() {
+        return lastApiKey.get();
+    }
+
     void stop() {
         server.stop(0);
     }
@@ -47,6 +54,7 @@ class FakePremium {
     private void coins(HttpExchange exchange) throws IOException {
         String requestId = exchange.getRequestHeaders().getFirst("X-Request-Id");
         lastRequestId.set(requestId);
+        lastApiKey.set(exchange.getRequestHeaders().getFirst("X-API-Key"));
         if (requestId != null) {
             exchange.getResponseHeaders().add("X-Request-Id", requestId);
         }

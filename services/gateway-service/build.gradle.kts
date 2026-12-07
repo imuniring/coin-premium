@@ -10,6 +10,7 @@ dependencies {
     implementation(libs.spring.cloud.gateway.webmvc)   // 라우팅 (서블릿 기반)
     implementation(libs.spring.webmvc)
     implementation(libs.spring.actuator)               // health 확인 창구
+    implementation(libs.spring.security)               // API Key 인증 (필터 체인)
 
     // API Key 저장소 (gateway 전용 데이터베이스 coin_gateway)
     implementation(libs.spring.jooq)

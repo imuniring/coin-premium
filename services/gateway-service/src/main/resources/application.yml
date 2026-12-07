@@ -43,6 +43,8 @@ spring:
               filters:
                 # premium도 같은 값을 응답 헤더에 넣어 돌려줌 → gateway가 이미 넣은 헤더와 두 줄로 겹치므로 premium 쪽을 지운다
                 - RemoveResponseHeader=X-Request-Id
+                # 키 원문은 gateway의 인증 단계까지만. premium에는 넘기지 않는다
+                - RemoveRequestHeader=X-API-Key
 
 logging:
   pattern:
