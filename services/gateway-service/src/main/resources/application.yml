@@ -10,6 +10,20 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  config:
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"   # GATEWAY_DB_PASSWORD
+  datasource:
+    url: jdbc:mariadb://localhost:3307/coin_gateway   # gateway 전용 데이터베이스 (premium의 coin_premium과 분리)
+    username: gateway
+    password: ${GATEWAY_DB_PASSWORD:}
+    hikari:
+      connection-timeout: 1000     # 풀에서 커넥션 얻기 대기 ms (premium과 같은 기준)
+      validation-timeout: 500
+      data-source-properties:
+        connectTimeout: 1000       # 드라이버: DB와 연결 맺기 대기 ms
+        socketTimeout: 3000        # 드라이버: 쿼리 응답 대기 ms (기본 0 = 무한)
+  jooq:
+    sql-dialect: MARIADB
   http:
     clients:
       # gateway가 premium을 부를 때 쓰는 HTTP 클라이언트(RestClient)의 대기 한도

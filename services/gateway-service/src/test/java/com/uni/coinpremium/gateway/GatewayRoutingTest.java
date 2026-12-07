@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -19,6 +20,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * gateway를 실제로 띄우고 가짜 premium 앞에서 동작을 확인한다.
  * 응답 대기 한도는 테스트 시간을 줄이려고 0.5초로 낮춘다 (가짜 premium의 느린 응답은 1.5초).
  */
+@Import(TestcontainersConfig.class)   // gateway가 뜨려면 DB가 필요
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.http.clients.read-timeout=500ms")

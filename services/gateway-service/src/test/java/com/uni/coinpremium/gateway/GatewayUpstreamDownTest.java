@@ -11,6 +11,7 @@ import java.net.http.HttpResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -19,6 +20,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * premium이 꺼져 있을 때 (아무도 듣지 않는 포트) → 502
  * premium 주소가 다른 설정이 필요해서 GatewayRoutingTest와 클래스를 나눴다.
  */
+@Import(TestcontainersConfig.class)   // gateway가 뜨려면 DB가 필요
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayUpstreamDownTest {
 
