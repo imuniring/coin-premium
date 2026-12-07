@@ -52,6 +52,9 @@ logging:
 
 gateway:
   premium-url: http://localhost:8081   # 고정 주소 (premium 여러 대로 나눠 보내기는 7단계 검토)
+  api-key:
+    cache-ttl: 30s          # 조회 결과를 기억하는 시간 = 폐기가 늦게 반영될 수 있는 최대 시간
+    cache-max-size: 10000   # 기억하는 최대 건수 (넘으면 오래 안 쓴 것부터 버림)
 
 management:
   endpoints:

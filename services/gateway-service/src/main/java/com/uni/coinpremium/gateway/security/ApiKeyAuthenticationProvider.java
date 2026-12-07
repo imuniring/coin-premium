@@ -1,7 +1,7 @@
 package com.uni.coinpremium.gateway.security;
 
 import com.uni.coinpremium.gateway.apikey.ApiKey;
-import com.uni.coinpremium.gateway.apikey.ApiKeyRepository;
+import com.uni.coinpremium.gateway.apikey.ApiKeyLookup;
 import com.uni.coinpremium.gateway.apikey.ApiKeys;
 import java.time.Clock;
 import org.slf4j.Logger;
@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 공항 비유의 "심사관": 원문 키가 진짜이고 지금 쓸 수 있는지 판정한다.
- * 형식 검사 → 지문 → DB 조회 → 상태(만료·폐기) 순서. 원문은 여기서 지문으로 바뀌고 더 안쪽으로 가지 않는다.
+ * 형식 검사 → 지문 → 조회(캐시, 없으면 DB) → 상태(만료·폐기) 순서. 원문은 여기서 지문으로 바뀌고 더 안쪽으로 가지 않는다.
  *
  * 실패 이유는 로그에만 자세히 남기고, 클라이언트에는 하나로 뭉뚱그려 401을 준다
  * (어떤 키가 존재하는지·폐기됐는지를 바깥에 알려 줄 필요가 없음).
@@ -26,11 +26,11 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
 
     private static final Logger log = LoggerFactory.getLogger(ApiKeyAuthenticationProvider.class);
 
-    private final ApiKeyRepository repository;
+    private final ApiKeyLookup lookup;
     private final Clock clock;
 
-    public ApiKeyAuthenticationProvider(ApiKeyRepository repository, Clock clock) {
-        this.repository = repository;
+    public ApiKeyAuthenticationProvider(ApiKeyLookup lookup, Clock clock) {
+        this.lookup = lookup;
         this.clock = clock;
     }
 
@@ -45,7 +45,7 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
         }
         String prefix = ApiKeys.prefix(rawKey);   // 이후 로그에는 원문 대신 앞부분만
 
-        ApiKey key = repository.findByHash(ApiKeys.hash(rawKey))
+        ApiKey key = lookup.findByHash(ApiKeys.hash(rawKey))   // 캐시 → 없으면 DB
                 .orElseThrow(() -> {
                     log.info("[auth] 인증 실패 - 등록되지 않은 키 prefix={}", prefix);
                     return new BadCredentialsException("등록되지 않은 키");
