@@ -17,14 +17,16 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.client.ResourceAccessException;
+import com.uni.coinpremium.gateway.apikey.ApiKeyNotFoundException;
 import com.uni.coinpremium.gateway.apikey.InvalidApiKeyRequestException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * gateway가 직접 만드는 에러 → ProblemDetail 변환
  * 1) 인증 실패 → 401 (ProblemAuthenticationEntryPoint가 여기로 넘김)
  *    인가 실패 → 403 (ProblemAccessDeniedHandler가 여기로 넘김)
  * 2) premium 호출 실패 → 502/504
- * 3) 키 관리 API 요청 오류 → 400
+ * 3) 키 관리 API 요청 오류 → 400, 없는 id → 404
  * - gateway는 RestClient로 premium을 부르고, 네트워크 문제(IOException)는 ResourceAccessException으로 감싸져 올라온다
  * - 원인(cause)을 따라가서 시간 초과면 504, 그 밖의 연결 실패면 502
  */
@@ -70,6 +72,19 @@ public class GatewayExceptionHandler {
         return ResponseEntity.status(ErrorCode.INVALID_REQUEST.status())
                 .body(problem(ErrorCode.INVALID_REQUEST,
                         "요청 본문을 읽을 수 없습니다. JSON 형식, role(CLIENT/ADMIN), expiresAt(ISO-8601 UTC)을 확인해 주세요."));
+    }
+
+    // /admin/api-keys/abc/revoke 처럼 id가 숫자가 아님 (입력값 대신 칸 이름만 알려 줌)
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ProblemDetail> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        return ResponseEntity.status(ErrorCode.INVALID_REQUEST.status())
+                .body(problem(ErrorCode.INVALID_REQUEST, e.getName() + " 형식이 올바르지 않습니다."));
+    }
+
+    @ExceptionHandler(ApiKeyNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNotFound(ApiKeyNotFoundException e) {
+        return ResponseEntity.status(ErrorCode.API_KEY_NOT_FOUND.status())
+                .body(problem(ErrorCode.API_KEY_NOT_FOUND, e.getMessage()));
     }
 
     @ExceptionHandler(ResourceAccessException.class)

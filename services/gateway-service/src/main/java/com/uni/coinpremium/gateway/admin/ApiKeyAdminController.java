@@ -3,8 +3,10 @@ package com.uni.coinpremium.gateway.admin;
 import com.uni.coinpremium.gateway.apikey.ApiKey;
 import com.uni.coinpremium.gateway.apikey.ApiKeyService;
 import com.uni.coinpremium.gateway.apikey.ApiKeyService.IssuedApiKey;
+import com.uni.coinpremium.gateway.apikey.ApiKeyService.RotatedApiKey;
 import com.uni.coinpremium.gateway.security.ApiKeyPrincipal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
@@ -14,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -58,5 +61,30 @@ public class ApiKeyAdminController {
         return service.list().stream()
                 .map(key -> ApiKeyResponse.of(key, now))
                 .toList();
+    }
+
+    /** 폐기: 200 + 바뀐 상태. 이 gateway에서는 바로 401, 다른 gateway에서는 최대 cache-ttl 뒤 401 */
+    @PostMapping("/{id}/revoke")
+    public ApiKeyResponse revoke(@PathVariable long id, @AuthenticationPrincipal ApiKeyPrincipal admin) {
+        ApiKey key = service.revoke(id, admin.id());
+        log.info("[admin] 키 폐기 id={} prefix={} name={} by={}", key.id(), key.prefix(), key.name(), admin.prefix());
+        return ApiKeyResponse.of(key, clock.instant());
+    }
+
+    /** 교체: 201 + 새 키 원문 한 번 + 옛 키의 만료 시각. 본문은 생략 가능 (기본 유예) */
+    @PostMapping("/{id}/rotate")
+    public ResponseEntity<RotatedApiKeyResponse> rotate(@PathVariable long id,
+                                                        @RequestBody(required = false) RotateApiKeyRequest request,
+                                                        @AuthenticationPrincipal ApiKeyPrincipal admin) {
+        Duration grace = request == null || request.graceSeconds() == null
+                ? null
+                : Duration.ofSeconds(request.graceSeconds());
+        RotatedApiKey rotated = service.rotate(id, grace);
+        log.info("[admin] 키 교체 oldId={} newId={} newPrefix={} oldExpiresAt={} by={}",
+                rotated.oldKey().id(), rotated.newKey().key().id(), rotated.newKey().key().prefix(),
+                rotated.oldKey().expiresAt(), admin.prefix());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .cacheControl(CacheControl.noStore())
+                .body(RotatedApiKeyResponse.of(rotated, clock.instant()));
     }
 }

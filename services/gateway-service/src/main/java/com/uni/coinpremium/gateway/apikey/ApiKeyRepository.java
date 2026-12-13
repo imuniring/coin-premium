@@ -48,6 +48,29 @@ public class ApiKeyRepository {
                 .fetchOptional(ApiKeyRepository::toApiKey);
     }
 
+    public Optional<ApiKey> findById(long id) {
+        return selectKey()
+                .where(API_KEY.ID.eq(id))
+                .fetchOptional(ApiKeyRepository::toApiKey);
+    }
+
+    /** 폐기 시각 기록 (이미 폐기된 키는 처음 시각을 유지) */
+    public void revoke(long id, Instant now) {
+        dsl.update(API_KEY)
+                .set(API_KEY.REVOKED_AT, utc(now))
+                .where(API_KEY.ID.eq(id))
+                .and(API_KEY.REVOKED_AT.isNull())
+                .execute();
+    }
+
+    /** 만료 시각 바꾸기 (교체 시 옛 키에 유예 끝 시각을 건다) */
+    public void expireAt(long id, Instant expiresAt) {
+        dsl.update(API_KEY)
+                .set(API_KEY.EXPIRES_AT, utc(expiresAt))
+                .where(API_KEY.ID.eq(id))
+                .execute();
+    }
+
     /** 키 관리 목록용: 발급 순서대로 전부 (키 개수가 많지 않은 내부 관리 API라 페이지 나누기는 하지 않음) */
     public List<ApiKey> findAll() {
         return selectKey()

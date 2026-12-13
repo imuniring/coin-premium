@@ -10,6 +10,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +28,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 키 관리 API: 발급·목록 (실제 gateway + MariaDB + 가짜 premium)
+ * 키 관리 API: 발급·목록·폐기·교체 (실제 gateway + MariaDB + 가짜 premium)
  */
 @Import({TestcontainersConfig.class, TestApiKeys.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -140,6 +142,135 @@ class ApiKeyAdminApiTest {
         assertThat(response.statusCode()).isEqualTo(403);
     }
 
+    @Test
+    @DisplayName("폐기: 200 REVOKED, 캐시에 있던 키도 이 gateway에서는 바로 401")
+    void revokeTakesEffectImmediately() throws Exception {
+        String admin = keys.issueAdmin();
+        JsonNode issued = issueViaApi(admin, "폐기 대상", "CLIENT");
+        String raw = issued.get("key").asText();
+        assertThat(get("/v1/coins", raw).statusCode()).isEqualTo(200);   // 한 번 써서 캐시(수첩)에 올려 둠
+
+        HttpResponse<String> response = postTo(revokePath(issued), admin, null);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = json.readTree(response.body());
+        assertThat(body.get("status").asText()).isEqualTo("REVOKED");
+        assertThat(body.get("revokedAt").isNull()).isFalse();
+        assertThat(get("/v1/coins", raw).statusCode()).isEqualTo(401);   // TTL(30s)을 기다리지 않음
+    }
+
+    @Test
+    @DisplayName("폐기: 두 번 보내도 200, 폐기 시각은 처음 그대로")
+    void revokeTwiceKeepsFirstTime() throws Exception {
+        String admin = keys.issueAdmin();
+        JsonNode issued = issueViaApi(admin, "두 번 폐기", "CLIENT");
+
+        String first = json.readTree(postTo(revokePath(issued), admin, null).body()).get("revokedAt").asText();
+        HttpResponse<String> second = postTo(revokePath(issued), admin, null);
+
+        assertThat(second.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(second.body()).get("revokedAt").asText()).isEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("폐기: 없는 id는 404 API_KEY_NOT_FOUND, 숫자가 아닌 id는 400 INVALID_REQUEST")
+    void revokeUnknownOrMalformedId() throws Exception {
+        String admin = keys.issueAdmin();
+
+        HttpResponse<String> unknown = postTo("/admin/api-keys/999999999/revoke", admin, null);
+        HttpResponse<String> malformed = postTo("/admin/api-keys/abc/revoke", admin, null);
+
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(unknown.body()).contains("API_KEY_NOT_FOUND");
+        assertThat(malformed.statusCode()).isEqualTo(400);
+        assertThat(malformed.body()).contains("INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("폐기: 지금 요청에 쓰는 ADMIN 키로 자기 자신은 폐기할 수 없다 (400)")
+    void cannotRevokeOwnKey() throws Exception {
+        JsonNode otherAdmin = issueViaApi(keys.issueAdmin(), "두 번째 관리자", "ADMIN");
+
+        HttpResponse<String> response = postTo(revokePath(otherAdmin), otherAdmin.get("key").asText(), null);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains("INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("교체: 201, 새 키 발급 + 옛 키는 기본 24시간 동안 함께 통과")
+    void rotateKeepsOldKeyDuringGrace() throws Exception {
+        String admin = keys.issueAdmin();
+        JsonNode issued = issueViaApi(admin, "교체 대상", "CLIENT");
+        String oldRaw = issued.get("key").asText();
+        Instant before = Instant.now();
+
+        HttpResponse<String> response = postTo(rotatePath(issued), admin, null);   // 본문 없음 → 기본 유예
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(response.headers().firstValue("Cache-Control")).hasValueSatisfying(
+                value -> assertThat(value).contains("no-store"));
+        JsonNode body = json.readTree(response.body());
+        String newRaw = body.get("newKey").get("key").asText();
+        assertThat(newRaw).isNotEqualTo(oldRaw);
+        assertThat(body.get("newKey").get("name").asText()).isEqualTo("교체 대상");
+        assertThat(body.get("newKey").get("role").asText()).isEqualTo("CLIENT");
+
+        Instant oldExpiresAt = Instant.parse(body.get("oldKey").get("expiresAt").asText());
+        assertThat(oldExpiresAt).isBetween(before.plus(Duration.ofHours(24)).minusSeconds(60),
+                Instant.now().plus(Duration.ofHours(24)).plusSeconds(60));
+        assertThat(body.get("oldKey").get("status").asText()).isEqualTo("ACTIVE");
+
+        assertThat(get("/v1/coins", oldRaw).statusCode()).isEqualTo(200);
+        assertThat(get("/v1/coins", newRaw).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("교체: graceSeconds 0이면 옛 키는 바로 401, 새 키는 200")
+    void rotateWithZeroGrace() throws Exception {
+        String admin = keys.issueAdmin();
+        JsonNode issued = issueViaApi(admin, "즉시 교체", "CLIENT");
+        String oldRaw = issued.get("key").asText();
+        assertThat(get("/v1/coins", oldRaw).statusCode()).isEqualTo(200);   // 캐시에 올려 둠
+
+        JsonNode body = json.readTree(postTo(rotatePath(issued), admin, """
+                {"graceSeconds": 0}
+                """).body());
+
+        assertThat(get("/v1/coins", oldRaw).statusCode()).isEqualTo(401);
+        assertThat(get("/v1/coins", body.get("newKey").get("key").asText()).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("교체: 유예가 최대(7일)를 넘거나, 폐기된 키를 교체하면 400")
+    void rotateRejectsBadRequests() throws Exception {
+        String admin = keys.issueAdmin();
+        JsonNode active = issueViaApi(admin, "유예 초과", "CLIENT");
+        JsonNode revoked = issueViaApi(admin, "폐기 후 교체", "CLIENT");
+        postTo(revokePath(revoked), admin, null);
+
+        HttpResponse<String> tooLong = postTo(rotatePath(active), admin, """
+                {"graceSeconds": 691200}
+                """);
+        HttpResponse<String> notActive = postTo(rotatePath(revoked), admin, null);
+
+        assertThat(tooLong.statusCode()).isEqualTo(400);
+        assertThat(notActive.statusCode()).isEqualTo(400);
+        assertThat(notActive.body()).contains("REVOKED");
+    }
+
+    private JsonNode issueViaApi(String admin, String name, String role) throws Exception {
+        return json.readTree(post(admin, "{\"name\": \"" + name + "\", \"role\": \"" + role + "\"}").body());
+    }
+
+    private static String revokePath(JsonNode key) {
+        return "/admin/api-keys/" + key.get("id").asLong() + "/revoke";
+    }
+
+    private static String rotatePath(JsonNode key) {
+        return "/admin/api-keys/" + key.get("id").asLong() + "/rotate";
+    }
+
     private static JsonNode findByPrefix(JsonNode list, String prefix) {
         for (JsonNode item : list) {
             if (prefix.equals(item.get("prefix").asText())) {
@@ -150,12 +281,18 @@ class ApiKeyAdminApiTest {
     }
 
     private HttpResponse<String> post(String apiKey, String body) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(uri("/admin/api-keys"))
-                .header("X-API-Key", apiKey)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
+        return postTo("/admin/api-keys", apiKey, body);
+    }
+
+    /** body가 null이면 본문 없이 보낸다 */
+    private HttpResponse<String> postTo(String path, String apiKey, String body) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri(path)).header("X-API-Key", apiKey);
+        if (body == null) {
+            request.POST(HttpRequest.BodyPublishers.noBody());
+        } else {
+            request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> get(String path, String apiKey) throws Exception {
