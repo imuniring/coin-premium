@@ -18,9 +18,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * 역할 기반 인가: /admin/** 는 ADMIN만
- * - 키 관리 API는 다음 단계라 /admin/** 에 아직 아무것도 없다
- *   → ADMIN이면 규칙을 통과해 404(없는 경로), CLIENT면 규칙에서 막혀 403
+ * 역할 기반 인가: /admin/** 는 ADMIN만 (CLIENT면 403, 키 없으면 401)
  */
 @Import({TestcontainersConfig.class, TestApiKeys.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -69,9 +67,9 @@ class AuthorizationTest {
     }
 
     @Test
-    @DisplayName("ADMIN 키는 /admin 규칙을 통과한다 (아직 API가 없어 404)")
+    @DisplayName("ADMIN 키는 /admin 규칙을 통과한다")
     void adminPassesAdminRule() throws Exception {
-        assertThat(get("/admin/api-keys", keys.issueAdmin()).statusCode()).isEqualTo(404);
+        assertThat(get("/admin/api-keys", keys.issueAdmin()).statusCode()).isEqualTo(200);
     }
 
     @Test

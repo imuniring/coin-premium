@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
  */
 public enum ErrorCode {
 
+    INVALID_REQUEST(HttpStatus.BAD_REQUEST),        // 400: 키 관리 API 요청 값 오류 (이름 없음, JSON 형식 등)
     API_KEY_MISSING(HttpStatus.UNAUTHORIZED),       // 401: X-API-Key 헤더 없음
     API_KEY_INVALID(HttpStatus.UNAUTHORIZED),       // 401: 형식 오류·등록 안 됨·만료·폐기 (이유는 로그에만)
     ACCESS_DENIED(HttpStatus.FORBIDDEN),            // 403: 키는 유효하지만 이 경로를 쓸 역할이 아 (CLIENT로 /admin)

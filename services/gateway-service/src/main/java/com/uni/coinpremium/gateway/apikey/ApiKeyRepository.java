@@ -6,9 +6,12 @@ import com.uni.coinpremium.gateway.apikey.ApiKeys.IssuedKey;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.jooq.Record7;
+import org.jooq.SelectJoinStep;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -40,11 +43,23 @@ public class ApiKeyRepository {
     }
 
     public Optional<ApiKey> findByHash(String hash) {
-        return dsl.select(API_KEY.ID, API_KEY.KEY_PREFIX, API_KEY.NAME, API_KEY.ROLE,
-                        API_KEY.CREATED_AT, API_KEY.EXPIRES_AT, API_KEY.REVOKED_AT)
-                .from(API_KEY)
+        return selectKey()
                 .where(API_KEY.KEY_HASH.eq(hash))   // key_hash에 UNIQUE 인덱스 → 한 건을 바로 찾음
                 .fetchOptional(ApiKeyRepository::toApiKey);
+    }
+
+    /** 키 관리 목록용: 발급 순서대로 전부 (키 개수가 많지 않은 내부 관리 API라 페이지 나누기는 하지 않음) */
+    public List<ApiKey> findAll() {
+        return selectKey()
+                .orderBy(API_KEY.ID)
+                .fetch(ApiKeyRepository::toApiKey);
+    }
+
+    // 지문(key_hash)은 고르지 않는다: 조회 조건으로만 쓰고 바깥으로 꺼내지 않음
+    private SelectJoinStep<Record7<Long, String, String, String, LocalDateTime, LocalDateTime, LocalDateTime>> selectKey() {
+        return dsl.select(API_KEY.ID, API_KEY.KEY_PREFIX, API_KEY.NAME, API_KEY.ROLE,
+                        API_KEY.CREATED_AT, API_KEY.EXPIRES_AT, API_KEY.REVOKED_AT)
+                .from(API_KEY);
     }
 
     private static ApiKey toApiKey(Record r) {

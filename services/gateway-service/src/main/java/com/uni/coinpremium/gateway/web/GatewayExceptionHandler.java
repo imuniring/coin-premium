@@ -5,24 +5,32 @@ import java.net.http.HttpTimeoutException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.client.ResourceAccessException;
+import com.uni.coinpremium.gateway.apikey.InvalidApiKeyRequestException;
 
 /**
  * gateway가 직접 만드는 에러 → ProblemDetail 변환
  * 1) 인증 실패 → 401 (ProblemAuthenticationEntryPoint가 여기로 넘김)
  *    인가 실패 → 403 (ProblemAccessDeniedHandler가 여기로 넘김)
  * 2) premium 호출 실패 → 502/504
+ * 3) 키 관리 API 요청 오류 → 400
  * - gateway는 RestClient로 premium을 부르고, 네트워크 문제(IOException)는 ResourceAccessException으로 감싸져 올라온다
  * - 원인(cause)을 따라가서 시간 초과면 504, 그 밖의 연결 실패면 502
  */
+// Spring Boot 기본 에러 처리기(ProblemDetailsExceptionHandler)도 HttpMessageNotReadableException 등을 처리한다.
+// 순서를 정하지 않으면 그쪽이 먼저 잡아 code 없는 400("Failed to read request")이 나가므로, 우리 처리기를 맨 앞에 둔다
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice
 public class GatewayExceptionHandler {
 
@@ -47,6 +55,21 @@ public class GatewayExceptionHandler {
         // 401과 달리 WWW-Authenticate를 붙이지 않는다: 키를 다시 보내도 결과가 같으므로 "인증 방법" 안내가 의미 없음
         return ResponseEntity.status(ErrorCode.ACCESS_DENIED.status())
                 .body(problem(ErrorCode.ACCESS_DENIED, "이 API Key로는 접근할 수 없는 경로입니다."));
+    }
+
+    @ExceptionHandler(InvalidApiKeyRequestException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidRequest(InvalidApiKeyRequestException e) {
+        return ResponseEntity.status(ErrorCode.INVALID_REQUEST.status())
+                .body(problem(ErrorCode.INVALID_REQUEST, e.getMessage()));
+    }
+
+    // 본문이 JSON이 아니거나, role에 없는 값(예: "SUPER"), 시각 형식이 틀림
+    // 예외 메시지에 입력값이 섞여 있을 수 있어 그대로 내보내지 않는다
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ProblemDetail> handleUnreadableBody(HttpMessageNotReadableException e) {
+        return ResponseEntity.status(ErrorCode.INVALID_REQUEST.status())
+                .body(problem(ErrorCode.INVALID_REQUEST,
+                        "요청 본문을 읽을 수 없습니다. JSON 형식, role(CLIENT/ADMIN), expiresAt(ISO-8601 UTC)을 확인해 주세요."));
     }
 
     @ExceptionHandler(ResourceAccessException.class)

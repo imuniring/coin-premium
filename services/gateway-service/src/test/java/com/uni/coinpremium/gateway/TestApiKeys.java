@@ -15,7 +15,7 @@ import org.jooq.DSLContext;
 import org.springframework.boot.test.context.TestComponent;
 
 /**
- * 테스트용 키 발급 도우미 (발급 API는 다음 이슈라 저장소로 직접 넣는다)
+ * 테스트용 키 발급 도우미 (준비 단계를 짧게 하려고 발급 API 대신 저장소로 직접 넣는다)
  * 모든 메서드는 원문을 돌려준다: 테스트가 클라이언트 역할로 헤더에 넣을 값
  */
 @TestComponent
