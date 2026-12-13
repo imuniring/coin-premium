@@ -54,6 +54,15 @@ public class ApiKeyRepository {
                 .fetchOptional(ApiKeyRepository::toApiKey);
     }
 
+    /** 지금 쓸 수 있는 ADMIN 키가 하나라도 있나 (첫 ADMIN 등록 판단용) */
+    public boolean hasActiveAdmin(Instant now) {
+        return dsl.fetchExists(dsl.selectOne()
+                .from(API_KEY)
+                .where(API_KEY.ROLE.eq(ApiKeyRole.ADMIN.name()))
+                .and(API_KEY.REVOKED_AT.isNull())
+                .and(API_KEY.EXPIRES_AT.isNull().or(API_KEY.EXPIRES_AT.gt(utc(now)))));
+    }
+
     /** 폐기 시각 기록 (이미 폐기된 키는 처음 시각을 유지) */
     public void revoke(long id, Instant now) {
         dsl.update(API_KEY)
