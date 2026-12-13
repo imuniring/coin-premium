@@ -37,6 +37,14 @@ public class ApiKeyLookup {
                 .build();
     }
 
+    /**
+     * id로 기억 지우기 (폐기·교체 직후). 수첩은 지문으로 찾게 돼 있어서, 적힌 줄을 훑어 id가 같은 줄을 지운다
+     * 최대 cache-max-size 건이라 관리 API에서 가끔 부르는 정도는 부담 없음
+     */
+    public void evict(long id) {
+        cache.asMap().values().removeIf(found -> found.map(key -> key.id() == id).orElse(false));
+    }
+
     public Optional<ApiKey> findByHash(String hash) {
         // 기억에 있으면 그대로, 없으면 DB를 보고 기억해 둠 (같은 지문으로 동시에 와도 DB는 한 번만)
         return cache.get(hash, repository::findByHash);
