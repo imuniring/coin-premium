@@ -19,7 +19,8 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             ApiKeyAuthenticationProvider provider,
-                                            ProblemAuthenticationEntryPoint entryPoint) throws Exception {
+                                            ProblemAuthenticationEntryPoint entryPoint,
+                                            ProblemAccessDeniedHandler accessDeniedHandler) throws Exception {
         ApiKeyAuthenticationFilter apiKeyFilter =
                 new ApiKeyAuthenticationFilter(new ProviderManager(provider), entryPoint);
 
@@ -36,9 +37,12 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()   // 에러 응답 만들기(/error)까지 막으면 404·500이 401로 바뀜
                         .requestMatchers("/actuator/health").permitAll()          // Docker·K8s 상태 확인은 키 없이
+                        .requestMatchers("/admin/**").hasRole("ADMIN")           // 키 관리 API: ADMIN만 (CLIENT면 403). hasRole은 ROLE_ 를 앞에 붙여 비교
                         .anyRequest().authenticated())
 
-                .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint))   // 키 없이 /v1 → 401 (같은 모양)
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(entryPoint)          // 누군지 모름(키 없음) → 401
+                        .accessDeniedHandler(accessDeniedHandler))     // 누군지 알지만 권한 없음 → 403
                 .addFilterBefore(apiKeyFilter, AuthorizationFilter.class)        // 경로 규칙 검사 전에 키 심사
                 .build();
     }

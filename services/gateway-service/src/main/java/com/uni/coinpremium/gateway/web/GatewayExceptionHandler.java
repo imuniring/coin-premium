@@ -10,6 +10,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.client.ResourceAccessException;
@@ -17,6 +18,7 @@ import org.springframework.web.client.ResourceAccessException;
 /**
  * gateway가 직접 만드는 에러 → ProblemDetail 변환
  * 1) 인증 실패 → 401 (ProblemAuthenticationEntryPoint가 여기로 넘김)
+ *    인가 실패 → 403 (ProblemAccessDeniedHandler가 여기로 넘김)
  * 2) premium 호출 실패 → 502/504
  * - gateway는 RestClient로 premium을 부르고, 네트워크 문제(IOException)는 ResourceAccessException으로 감싸져 올라온다
  * - 원인(cause)을 따라가서 시간 초과면 504, 그 밖의 연결 실패면 502
@@ -38,6 +40,13 @@ public class GatewayExceptionHandler {
         return ResponseEntity.status(code.status())
                 .header(HttpHeaders.WWW_AUTHENTICATE, "ApiKey header=\"X-API-Key\"")   // 401이면 "어떻게 인증하나"를 알려 주는 표준 헤더
                 .body(problem(code, detail));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException e) {
+        // 401과 달리 WWW-Authenticate를 붙이지 않는다: 키를 다시 보내도 결과가 같으므로 "인증 방법" 안내가 의미 없음
+        return ResponseEntity.status(ErrorCode.ACCESS_DENIED.status())
+                .body(problem(ErrorCode.ACCESS_DENIED, "이 API Key로는 접근할 수 없는 경로입니다."));
     }
 
     @ExceptionHandler(ResourceAccessException.class)

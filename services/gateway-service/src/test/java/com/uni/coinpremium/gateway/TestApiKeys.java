@@ -32,15 +32,23 @@ public class TestApiKeys {
     }
 
     public String issueActive() {
-        return issue(null).raw();
+        return issueActive(ApiKeyRole.CLIENT);
+    }
+
+    public String issueAdmin() {
+        return issueActive(ApiKeyRole.ADMIN);
+    }
+
+    public String issueActive(ApiKeyRole role) {
+        return issue(null, role).raw();
     }
 
     public String issueExpired() {
-        return issue(clock.instant().minus(Duration.ofHours(1))).raw();
+        return issue(clock.instant().minus(Duration.ofHours(1)), ApiKeyRole.CLIENT).raw();
     }
 
     public String issueRevoked() {
-        IssuedKey key = issue(null);
+        IssuedKey key = issue(null, ApiKeyRole.CLIENT);
         dsl.update(API_KEY)
                 .set(API_KEY.REVOKED_AT, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
                 .where(API_KEY.KEY_HASH.eq(key.hash()))
@@ -48,10 +56,10 @@ public class TestApiKeys {
         return key.raw();
     }
 
-    private IssuedKey issue(Instant expiresAt) {
+    private IssuedKey issue(Instant expiresAt, ApiKeyRole role) {
         IssuedKey key = ApiKeys.generate();
         Instant createdAt = clock.instant().minus(Duration.ofHours(2));
-        repository.save(key, "테스트 클라이언트", ApiKeyRole.CLIENT, expiresAt, createdAt);
+        repository.save(key, "테스트 " + role.name(), role, expiresAt, createdAt);
         return key;
     }
 }
