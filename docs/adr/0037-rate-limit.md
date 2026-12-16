@@ -62,4 +62,4 @@ ApiKeyAuthenticationFilter → AuthorizationFilter → RateLimitFilter → premi
 - **Valkey 장애 동안은 한도가 없다.** 경고 로그로 알아챈다. 장애 동안 요청마다 경고가 찍혀 로그가 많아질 수 있다.
 - **Valkey가 응답하지 않으면 요청마다 최대 `spring.data.redis.timeout`(500ms)을 기다린다.** 끊김·지연 시 실제 응답 시간은 5번 조각(Toxiproxy)에서 확인한다.
 - **키마다 다른 한도는 없다.** 필요해지면 `api_key`에 칸을 추가한다.
-- **Valkey가 죽으면 `/actuator/health`가 DOWN이 된다** (Spring Boot의 Redis 상태 확인). gateway는 요청을 통과시키는데 상태는 DOWN이라 어긋난다. 5번 조각에서 함께 정한다.
+- ~~Valkey가 죽으면 `/actuator/health`가 DOWN이 된다~~ → ADR 0038에서 Redis 상태 확인을 끔.
