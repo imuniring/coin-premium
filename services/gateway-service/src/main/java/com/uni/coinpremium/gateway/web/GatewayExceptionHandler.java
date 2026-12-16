@@ -14,6 +14,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.client.ResourceAccessException;
@@ -41,6 +42,14 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class GatewayExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayExceptionHandler.class);
+
+    // AuthenticationException보다 구체적인 타입이라 이쪽이 먼저 잡힌다
+    // 401과 달리 WWW-Authenticate를 붙이지 않는다: 키를 바꿔 보내도 해결되지 않음 (잠시 후 같은 키로 다시)
+    @ExceptionHandler(AuthenticationServiceException.class)
+    public ResponseEntity<ProblemDetail> handleAuthUnavailable(AuthenticationServiceException e) {
+        return ResponseEntity.status(ErrorCode.AUTH_UNAVAILABLE.status())
+                .body(problem(ErrorCode.AUTH_UNAVAILABLE, "API Key를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."));
+    }
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ProblemDetail> handleAuthenticationFailure(AuthenticationException e) {

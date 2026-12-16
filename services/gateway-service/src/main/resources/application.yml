@@ -28,7 +28,7 @@ spring:
     redis:
       host: localhost
       port: 6380            # docker-compose의 Valkey (premium·collector와 같은 공용 게시판, 키 앞부분 gateway:로 구역 나눔)
-      timeout: 500ms        # 명령 응답 대기 (기본 60초). 요청마다 한 번 부르므로 길면 안 됨 (장애 시 동작은 다음 단계)
+      timeout: 500ms        # 명령 응답 대기 (기본 60초). Valkey가 멈추면 요청마다 이만큼 기다린 뒤 통과 (ADR 0037)
       connect-timeout: 1s   # 연결 맺기 대기
   http:
     clients:
@@ -72,6 +72,9 @@ gateway:
     window: 1m              # 창 길이. 그 키의 "첫 요청" 시각부터 시작 (시계의 정각 기준 아님)
 
 management:
+  health:
+    redis:
+      enabled: false   # Valkey가 죽어도 gateway는 요청을 통과시킨다(fail-open, ADR 0037) → health를 DOWN으로 만들지 않음
   endpoints:
     web:
       exposure:

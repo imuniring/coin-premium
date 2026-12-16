@@ -41,6 +41,7 @@
 | [0035](0035-api-key-auth.md) | API Key 인증: 지문(SHA-256) 저장 + Spring Security | 채택 |
 | [0036](0036-api-key-authorization-and-management.md) | API Key 인가와 관리: 역할별 403, 관리 API, 첫 ADMIN 키 | 채택 |
 | [0037](0037-rate-limit.md) | 요청 수 제한: Valkey + Lua 고정 창, 429, Valkey 장애 시 통과 | 채택 |
+| [0038](0038-gateway-outage-behavior.md) | gateway 장애 시 동작: Valkey는 통과, DB는 캐시까지만 | 채택 |
 
 ## 템플릿
 

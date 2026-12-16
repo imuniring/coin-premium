@@ -6,6 +6,8 @@ import com.uni.coinpremium.gateway.apikey.ApiKeys;
 import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.CredentialsExpiredException;
@@ -45,11 +47,19 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
         }
         String prefix = ApiKeys.prefix(rawKey);   // 이후 로그에는 원문 대신 앞부분만
 
-        ApiKey key = lookup.findByHash(ApiKeys.hash(rawKey))   // 캐시 → 없으면 DB
-                .orElseThrow(() -> {
-                    log.info("[auth] 인증 실패 - 등록되지 않은 키 prefix={}", prefix);
-                    return new BadCredentialsException("등록되지 않은 키");
-                });
+        ApiKey key;
+        try {
+            key = lookup.findByHash(ApiKeys.hash(rawKey))   // 캐시 → 없으면 DB
+                    .orElseThrow(() -> {
+                        log.info("[auth] 인증 실패 - 등록되지 않은 키 prefix={}", prefix);
+                        return new BadCredentialsException("등록되지 않은 키");
+                    });
+        } catch (DataAccessException e) {
+            // 캐시에 없는데 DB도 못 봄: 키가 틀린 게 아니라 "확인할 수 없음" → 401이 아니라 503 (막는 쪽, 인증은 fail-open 하지 않음)
+            // AuthenticationServiceException = Spring Security의 "시스템 문제로 심사 불가" 신호
+            log.warn("[auth] 키 저장소 조회 실패 prefix={} - {}: {}", prefix, e.getClass().getSimpleName(), e.getMessage());
+            throw new AuthenticationServiceException("키 저장소 조회 실패", e);
+        }
 
         switch (key.statusAt(clock.instant())) {
             case EXPIRED -> {

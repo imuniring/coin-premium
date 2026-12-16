@@ -15,7 +15,8 @@ public enum ErrorCode {
     API_KEY_NOT_FOUND(HttpStatus.NOT_FOUND),        // 404: 키 관리 API에서 없는 id
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),     // 429: 이 키의 이번 창 한도를 다 씀 (Retry-After 초 뒤에 다시)
     UPSTREAM_UNAVAILABLE(HttpStatus.BAD_GATEWAY),   // 502: premium에 연결 자체가 안 됨 (꺼짐, 포트 닫힘)
-    UPSTREAM_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT);   // 504: 정해진 시간 안에 연결·응답이 오지 않음
+    UPSTREAM_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT),   // 504: 정해진 시간 안에 연결·응답이 오지 않음
+    AUTH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE);   // 503: 키 저장소(DB)를 조회할 수 없어 키를 확인 못 함 (키가 틀렸다는 뜻 아님)
 
     private final HttpStatus status;
 
