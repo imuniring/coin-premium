@@ -1,6 +1,9 @@
 package com.uni.coinpremium.gateway.security;
 
+import com.uni.coinpremium.gateway.ratelimit.RateLimitFilter;
+import com.uni.coinpremium.gateway.ratelimit.RateLimiter;
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.ProviderManager;
@@ -9,6 +12,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * 공항 비유의 "보안 검색 줄" 설정
@@ -20,9 +24,12 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             ApiKeyAuthenticationProvider provider,
                                             ProblemAuthenticationEntryPoint entryPoint,
-                                            ProblemAccessDeniedHandler accessDeniedHandler) throws Exception {
+                                            ProblemAccessDeniedHandler accessDeniedHandler,
+                                            RateLimiter rateLimiter,
+                                            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
         ApiKeyAuthenticationFilter apiKeyFilter =
                 new ApiKeyAuthenticationFilter(new ProviderManager(provider), entryPoint);
+        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimiter, resolver);
 
         return http
                 // 브라우저 로그인용 기능은 끈다 (API Key로 매 요청 인증하는 API 서버라 필요 없음)
@@ -44,6 +51,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(entryPoint)          // 누군지 모름(키 없음) → 401
                         .accessDeniedHandler(accessDeniedHandler))     // 누군지 알지만 권한 없음 → 403
                 .addFilterBefore(apiKeyFilter, AuthorizationFilter.class)        // 경로 규칙 검사 전에 키 심사
+                .addFilterAfter(rateLimitFilter, AuthorizationFilter.class)      // 경로 규칙을 통과한 요청만 센다 (401·403은 여기까지 안 옴)
                 .build();
     }
 }

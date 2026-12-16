@@ -19,6 +19,9 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.client.ResourceAccessException;
 import com.uni.coinpremium.gateway.apikey.ApiKeyNotFoundException;
 import com.uni.coinpremium.gateway.apikey.InvalidApiKeyRequestException;
+import com.uni.coinpremium.gateway.ratelimit.RateLimitDecision;
+import com.uni.coinpremium.gateway.ratelimit.RateLimitExceededException;
+import com.uni.coinpremium.gateway.ratelimit.RateLimitFilter;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
@@ -27,6 +30,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  *    인가 실패 → 403 (ProblemAccessDeniedHandler가 여기로 넘김)
  * 2) premium 호출 실패 → 502/504
  * 3) 키 관리 API 요청 오류 → 400, 없는 id → 404
+ * 4) 요청 수 한도 초과 → 429 (RateLimitFilter가 여기로 넘김)
  * - gateway는 RestClient로 premium을 부르고, 네트워크 문제(IOException)는 ResourceAccessException으로 감싸져 올라온다
  * - 원인(cause)을 따라가서 시간 초과면 504, 그 밖의 연결 실패면 502
  */
@@ -85,6 +89,17 @@ public class GatewayExceptionHandler {
     public ResponseEntity<ProblemDetail> handleNotFound(ApiKeyNotFoundException e) {
         return ResponseEntity.status(ErrorCode.API_KEY_NOT_FOUND.status())
                 .body(problem(ErrorCode.API_KEY_NOT_FOUND, e.getMessage()));
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ProblemDetail> handleRateLimited(RateLimitExceededException e) {
+        RateLimitDecision decision = e.decision();
+        return ResponseEntity.status(ErrorCode.RATE_LIMITED.status())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(decision.retryAfterSeconds()))   // 표준 헤더: 몇 초 뒤에 다시 보내면 되나
+                .header(RateLimitFilter.LIMIT_HEADER, String.valueOf(decision.limit()))
+                .header(RateLimitFilter.REMAINING_HEADER, "0")
+                .body(problem(ErrorCode.RATE_LIMITED,
+                        "요청 한도(" + decision.limit() + "회)를 초과했습니다. " + decision.retryAfterSeconds() + "초 뒤에 다시 시도해 주세요."));
     }
 
     @ExceptionHandler(ResourceAccessException.class)

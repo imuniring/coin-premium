@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.spring.actuator)               // health 확인 창구
     implementation(libs.spring.security)               // API Key 인증 (필터 체인)
     implementation(libs.caffeine)                      // API Key 조회 캐시
+    implementation(libs.spring.data.redis)             // 요청 수 세기 (Valkey, Lua 스크립트)
 
     // API Key 저장소 (gateway 전용 데이터베이스 coin_gateway)
     implementation(libs.spring.jooq)

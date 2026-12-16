@@ -13,6 +13,7 @@ public enum ErrorCode {
     API_KEY_INVALID(HttpStatus.UNAUTHORIZED),       // 401: 형식 오류·등록 안 됨·만료·폐기 (이유는 로그에만)
     ACCESS_DENIED(HttpStatus.FORBIDDEN),            // 403: 키는 유효하지만 이 경로를 쓸 역할이 아 (CLIENT로 /admin)
     API_KEY_NOT_FOUND(HttpStatus.NOT_FOUND),        // 404: 키 관리 API에서 없는 id
+    RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),     // 429: 이 키의 이번 창 한도를 다 씀 (Retry-After 초 뒤에 다시)
     UPSTREAM_UNAVAILABLE(HttpStatus.BAD_GATEWAY),   // 502: premium에 연결 자체가 안 됨 (꺼짐, 포트 닫힘)
     UPSTREAM_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT);   // 504: 정해진 시간 안에 연결·응답이 오지 않음
 
