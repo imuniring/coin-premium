@@ -27,6 +27,7 @@ dependencies {
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.testcontainers.mariadb)
+    testImplementation(libs.testcontainers.toxiproxy)   // Valkey·MariaDB 끊김·지연 주입
     testImplementation(libs.archunit)
 }
 
