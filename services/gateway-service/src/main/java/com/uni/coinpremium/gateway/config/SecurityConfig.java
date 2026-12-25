@@ -1,7 +1,11 @@
-package com.uni.coinpremium.gateway.security;
+package com.uni.coinpremium.gateway.config;
 
 import com.uni.coinpremium.gateway.ratelimit.RateLimitFilter;
 import com.uni.coinpremium.gateway.ratelimit.RateLimiter;
+import com.uni.coinpremium.gateway.security.ApiKeyAuthenticationFilter;
+import com.uni.coinpremium.gateway.security.ApiKeyAuthenticationProvider;
+import com.uni.coinpremium.gateway.security.ProblemAccessDeniedHandler;
+import com.uni.coinpremium.gateway.security.ProblemAuthenticationEntryPoint;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -16,6 +20,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * 공항 비유의 "보안 검색 줄" 설정
+ *
+ * security·ratelimit의 부품을 한 줄로 세우는 조립 담당이라 config에 둔다.
+ * security에 두면 security → ratelimit → security 로 패키지가 순환한다 (ArchitectureTest가 막음)
  */
 @Configuration
 public class SecurityConfig {
