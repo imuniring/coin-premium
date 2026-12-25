@@ -36,3 +36,10 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### 로그 ###
+*.log
+
+### AI 도구 (개인 설정) ###
+.claude/
+skills-lock.json
