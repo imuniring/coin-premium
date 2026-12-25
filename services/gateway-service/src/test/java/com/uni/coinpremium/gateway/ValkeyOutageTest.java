@@ -5,9 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import eu.rekawek.toxiproxy.Proxy;
 import eu.rekawek.toxiproxy.model.ToxicDirection;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterAll;
@@ -16,7 +13,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -24,13 +20,13 @@ import org.springframework.test.context.DynamicPropertySource;
 /**
  * Valkey 장애 시 gateway 동작 (Toxiproxy로 주입): 요청 수 제한만 건너뛰고 요청은 통과 (ADR 0037 fail-open)
  */
-@Import({TestcontainersConfig.class, TestApiKeys.class})
+@Import({TestcontainersConfig.class, TestApiKeys.class, GatewayClient.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ValkeyOutageTest {
 
     private static final Duration MAX_RESPONSE = Duration.ofSeconds(2);   // Valkey 대기 한도 500ms(연결은 1s) + 여유
 
-    private static final FakePremium premium = startPremium();
+    private static final FakePremium premium = FakePremium.start();
 
     @DynamicPropertySource
     static void premiumUrl(DynamicPropertyRegistry registry) {
@@ -42,16 +38,14 @@ class ValkeyOutageTest {
         premium.stop();
     }
 
-    @LocalServerPort
-    int port;
+    @Autowired
+    GatewayClient gateway;
 
     @Autowired
     TestApiKeys keys;
 
     @Autowired
     Proxy valkeyProxy;
-
-    private final HttpClient client = HttpClient.newHttpClient();
 
     @AfterEach
     void heal() throws IOException {
@@ -69,7 +63,7 @@ class ValkeyOutageTest {
         valkeyProxy.disable();
 
         long start = System.nanoTime();
-        HttpResponse<String> response = get("/v1/coins", key);
+        HttpResponse<String> response = gateway.get("/v1/coins", key);
         Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
 
         assertThat(response.statusCode()).isEqualTo(200);
@@ -84,7 +78,7 @@ class ValkeyOutageTest {
         valkeyProxy.toxics().latency("slow", ToxicDirection.DOWNSTREAM, 3_000);
 
         long start = System.nanoTime();
-        HttpResponse<String> response = get("/v1/coins", key);
+        HttpResponse<String> response = gateway.get("/v1/coins", key);
         Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
 
         assertThat(response.statusCode()).isEqualTo(200);
@@ -96,25 +90,9 @@ class ValkeyOutageTest {
     void healthStaysUpWhenValkeyDown() throws Exception {
         valkeyProxy.disable();
 
-        HttpResponse<String> response = get("/actuator/health", null);
+        HttpResponse<String> response = gateway.get("/actuator/health", null);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("\"status\":\"UP\"");
-    }
-
-    private HttpResponse<String> get(String path, String apiKey) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
-        if (apiKey != null) {
-            request.header("X-API-Key", apiKey);
-        }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static FakePremium startPremium() {
-        try {
-            return new FakePremium();
-        } catch (IOException e) {
-            throw new IllegalStateException("가짜 premium 기동 실패", e);
-        }
     }
 }

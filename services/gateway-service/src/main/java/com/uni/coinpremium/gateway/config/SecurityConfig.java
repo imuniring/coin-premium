@@ -1,8 +1,13 @@
-package com.uni.coinpremium.gateway.security;
+package com.uni.coinpremium.gateway.config;
 
 import com.uni.coinpremium.gateway.ratelimit.RateLimitFilter;
 import com.uni.coinpremium.gateway.ratelimit.RateLimiter;
+import com.uni.coinpremium.gateway.security.ApiKeyAuthenticationFilter;
+import com.uni.coinpremium.gateway.security.ApiKeyAuthenticationProvider;
+import com.uni.coinpremium.gateway.security.ProblemAccessDeniedHandler;
+import com.uni.coinpremium.gateway.security.ProblemAuthenticationEntryPoint;
 import jakarta.servlet.DispatcherType;
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,6 +21,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * 공항 비유의 "보안 검색 줄" 설정
+ *
+ * security·ratelimit의 부품을 한 줄로 세우는 조립 담당이라 config에 둔다.
+ * security에 두면 security → ratelimit → security 로 패키지가 순환한다 (ArchitectureTest가 막음)
  */
 @Configuration
 public class SecurityConfig {
@@ -26,10 +34,11 @@ public class SecurityConfig {
                                             ProblemAuthenticationEntryPoint entryPoint,
                                             ProblemAccessDeniedHandler accessDeniedHandler,
                                             RateLimiter rateLimiter,
+                                            Clock clock,
                                             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
         ApiKeyAuthenticationFilter apiKeyFilter =
                 new ApiKeyAuthenticationFilter(new ProviderManager(provider), entryPoint);
-        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimiter, resolver);
+        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimiter, resolver, clock);
 
         return http
                 // 브라우저 로그인용 기능은 끈다 (API Key로 매 요청 인증하는 API 서버라 필요 없음)

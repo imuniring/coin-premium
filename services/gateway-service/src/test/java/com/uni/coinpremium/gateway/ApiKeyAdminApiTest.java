@@ -5,9 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.uni.coinpremium.gateway.apikey.ApiKeys;
 import com.uni.coinpremium.gateway.jooq.tables.records.ApiKeyRecord;
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -20,7 +17,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -30,11 +26,11 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 키 관리 API: 발급·목록·폐기·교체 (실제 gateway + MariaDB + 가짜 premium)
  */
-@Import({TestcontainersConfig.class, TestApiKeys.class})
+@Import({TestcontainersConfig.class, TestApiKeys.class, GatewayClient.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ApiKeyAdminApiTest {
 
-    private static final FakePremium premium = startPremium();
+    private static final FakePremium premium = FakePremium.start();
 
     @DynamicPropertySource
     static void premiumUrl(DynamicPropertyRegistry registry) {
@@ -46,8 +42,8 @@ class ApiKeyAdminApiTest {
         premium.stop();
     }
 
-    @LocalServerPort
-    int port;
+    @Autowired
+    GatewayClient gateway;
 
     @Autowired
     TestApiKeys keys;
@@ -55,7 +51,6 @@ class ApiKeyAdminApiTest {
     @Autowired
     DSLContext dsl;
 
-    private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Test
@@ -77,7 +72,7 @@ class ApiKeyAdminApiTest {
         assertThat(body.get("role").asText()).isEqualTo("CLIENT");
         assertThat(body.get("expiresAt").isNull()).isTrue();   // 생략하면 무기한
 
-        assertThat(get("/v1/coins", raw).statusCode()).isEqualTo(200);
+        assertThat(gateway.get("/v1/coins", raw).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -103,7 +98,7 @@ class ApiKeyAdminApiTest {
                 """).body()).get("key").asText();
         String revoked = keys.issueRevoked();
 
-        HttpResponse<String> response = get("/admin/api-keys", admin);
+        HttpResponse<String> response = gateway.get("/admin/api-keys", admin);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body())
@@ -148,7 +143,7 @@ class ApiKeyAdminApiTest {
         String admin = keys.issueAdmin();
         JsonNode issued = issueViaApi(admin, "폐기 대상", "CLIENT");
         String raw = issued.get("key").asText();
-        assertThat(get("/v1/coins", raw).statusCode()).isEqualTo(200);   // 한 번 써서 캐시(수첩)에 올려 둠
+        assertThat(gateway.get("/v1/coins", raw).statusCode()).isEqualTo(200);   // 한 번 써서 캐시(수첩)에 올려 둠
 
         HttpResponse<String> response = postTo(revokePath(issued), admin, null);
 
@@ -156,7 +151,7 @@ class ApiKeyAdminApiTest {
         JsonNode body = json.readTree(response.body());
         assertThat(body.get("status").asText()).isEqualTo("REVOKED");
         assertThat(body.get("revokedAt").isNull()).isFalse();
-        assertThat(get("/v1/coins", raw).statusCode()).isEqualTo(401);   // TTL(30s)을 기다리지 않음
+        assertThat(gateway.get("/v1/coins", raw).statusCode()).isEqualTo(401);   // TTL(30s)을 기다리지 않음
     }
 
     @Test
@@ -221,8 +216,8 @@ class ApiKeyAdminApiTest {
                 Instant.now().plus(Duration.ofHours(24)).plusSeconds(60));
         assertThat(body.get("oldKey").get("status").asText()).isEqualTo("ACTIVE");
 
-        assertThat(get("/v1/coins", oldRaw).statusCode()).isEqualTo(200);
-        assertThat(get("/v1/coins", newRaw).statusCode()).isEqualTo(200);
+        assertThat(gateway.get("/v1/coins", oldRaw).statusCode()).isEqualTo(200);
+        assertThat(gateway.get("/v1/coins", newRaw).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -231,14 +226,14 @@ class ApiKeyAdminApiTest {
         String admin = keys.issueAdmin();
         JsonNode issued = issueViaApi(admin, "즉시 교체", "CLIENT");
         String oldRaw = issued.get("key").asText();
-        assertThat(get("/v1/coins", oldRaw).statusCode()).isEqualTo(200);   // 캐시에 올려 둠
+        assertThat(gateway.get("/v1/coins", oldRaw).statusCode()).isEqualTo(200);   // 캐시에 올려 둠
 
         JsonNode body = json.readTree(postTo(rotatePath(issued), admin, """
                 {"graceSeconds": 0}
                 """).body());
 
-        assertThat(get("/v1/coins", oldRaw).statusCode()).isEqualTo(401);
-        assertThat(get("/v1/coins", body.get("newKey").get("key").asText()).statusCode()).isEqualTo(200);
+        assertThat(gateway.get("/v1/coins", oldRaw).statusCode()).isEqualTo(401);
+        assertThat(gateway.get("/v1/coins", body.get("newKey").get("key").asText()).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -286,29 +281,12 @@ class ApiKeyAdminApiTest {
 
     /** body가 null이면 본문 없이 보낸다 */
     private HttpResponse<String> postTo(String path, String apiKey, String body) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(uri(path)).header("X-API-Key", apiKey);
+        HttpRequest.Builder request = gateway.request(path, apiKey);
         if (body == null) {
             request.POST(HttpRequest.BodyPublishers.noBody());
         } else {
             request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private HttpResponse<String> get(String path, String apiKey) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(uri(path)).header("X-API-Key", apiKey).build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
-    }
-
-    private URI uri(String path) {
-        return URI.create("http://127.0.0.1:" + port + path);
-    }
-
-    private static FakePremium startPremium() {
-        try {
-            return new FakePremium();
-        } catch (IOException e) {
-            throw new IllegalStateException("가짜 premium 기동 실패", e);
-        }
+        return gateway.send(request);
     }
 }

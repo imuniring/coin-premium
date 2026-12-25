@@ -3,10 +3,6 @@ package com.uni.coinpremium.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import eu.rekawek.toxiproxy.Proxy;
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import org.jooq.DSLContext;
@@ -16,7 +12,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -26,13 +21,13 @@ import org.springframework.test.context.DynamicPropertySource;
  * - 캐시(단골 수첩)에 있는 키: DB 없이 확인 → 통과
  * - 캐시에 없는 키: 확인할 수 없음 → 401이 아니라 503 AUTH_UNAVAILABLE
  */
-@Import({TestcontainersConfig.class, TestApiKeys.class})
+@Import({TestcontainersConfig.class, TestApiKeys.class, GatewayClient.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MariaDbOutageTest {
 
     private static final Duration MAX_RESPONSE = Duration.ofSeconds(3);   // 커넥션 대기 1s + 여유
 
-    private static final FakePremium premium = startPremium();
+    private static final FakePremium premium = FakePremium.start();
 
     @DynamicPropertySource
     static void premiumUrl(DynamicPropertyRegistry registry) {
@@ -44,8 +39,8 @@ class MariaDbOutageTest {
         premium.stop();
     }
 
-    @LocalServerPort
-    int port;
+    @Autowired
+    GatewayClient gateway;
 
     @Autowired
     TestApiKeys keys;
@@ -55,8 +50,6 @@ class MariaDbOutageTest {
 
     @Autowired
     DSLContext dsl;
-
-    private final HttpClient client = HttpClient.newHttpClient();
 
     @AfterEach
     void heal() throws Exception {
@@ -80,10 +73,10 @@ class MariaDbOutageTest {
     @DisplayName("캐시에 있는 키는 DB가 끊겨도 통과 (200)")
     void cachedKeyPassesWhenDbDown() throws Exception {
         String key = keys.issueActive();
-        assertThat(get("/v1/coins", key).statusCode()).isEqualTo(200);   // 이때 DB에서 읽어 캐시에 적힘
+        assertThat(gateway.get("/v1/coins", key).statusCode()).isEqualTo(200);   // 이때 DB에서 읽어 캐시에 적힘
         mariadbProxy.disable();
 
-        HttpResponse<String> response = get("/v1/coins", key);
+        HttpResponse<String> response = gateway.get("/v1/coins", key);
 
         assertThat(response.statusCode()).isEqualTo(200);
     }
@@ -95,7 +88,7 @@ class MariaDbOutageTest {
         mariadbProxy.disable();
 
         long start = System.nanoTime();
-        HttpResponse<String> response = get("/v1/coins", key);
+        HttpResponse<String> response = gateway.get("/v1/coins", key);
         Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
 
         assertThat(response.statusCode()).isEqualTo(503);
@@ -103,21 +96,5 @@ class MariaDbOutageTest {
         assertThat(response.body()).contains("AUTH_UNAVAILABLE");
         assertThat(response.headers().firstValue("WWW-Authenticate")).isEmpty();
         assertThat(response.headers().allValues("X-Request-Id")).hasSize(1);
-    }
-
-    private HttpResponse<String> get(String path, String apiKey) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
-        if (apiKey != null) {
-            request.header("X-API-Key", apiKey);
-        }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static FakePremium startPremium() {
-        try {
-            return new FakePremium();
-        } catch (IOException e) {
-            throw new IllegalStateException("가짜 premium 기동 실패", e);
-        }
     }
 }

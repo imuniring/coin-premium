@@ -5,12 +5,19 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.uni.coinpremium.gateway.apikey.ApiKeyRole;
 import com.uni.coinpremium.gateway.security.ApiKeyPrincipal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -26,7 +33,8 @@ class RateLimitFilterTest {
 
     private final RateLimiter rateLimiter = mock(RateLimiter.class);
     private final HandlerExceptionResolver resolver = mock(HandlerExceptionResolver.class);
-    private final RateLimitFilter filter = new RateLimitFilter(rateLimiter, resolver);
+    private final RateLimitFilter filter = new RateLimitFilter(rateLimiter, resolver,
+            Clock.fixed(Instant.parse("2026-12-25T00:00:00Z"), ZoneOffset.UTC));
 
     @AfterEach
     void clearContext() {
@@ -49,11 +57,35 @@ class RateLimitFilterTest {
         assertThat(response.getHeader(RateLimitFilter.REMAINING_HEADER)).isNull();
     }
 
+    @Test
+    @DisplayName("Valkey 장애 중 요청이 몰려도 전부 통과하고, 경고는 10초에 한 줄만 찍는다")
+    void logsOnceWhileValkeyFails() throws Exception {
+        signInAs(ApiKeyRole.CLIENT);
+        when(rateLimiter.tryAcquire(anyLong()))
+                .thenThrow(new RedisConnectionFailureException("Valkey 연결 실패 (테스트)"));
+        Logger logger = (Logger) LoggerFactory.getLogger(RateLimitFilter.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();   // 찍힌 로그를 목록으로 모아 줌
+        logs.start();
+        logger.addAppender(logs);
+
+        try {
+            for (int i = 0; i < 100; i++) {   // 시계가 멈춰 있으므로 모두 같은 시각의 요청
+                MockFilterChain chain = new MockFilterChain();
+                filter.doFilter(new MockHttpServletRequest("GET", "/v1/coins"), new MockHttpServletResponse(), chain);
+                assertThat(chain.getRequest()).isNotNull();
+            }
+        } finally {
+            logger.detachAppender(logs);
+        }
+
+        assertThat(logs.list).hasSize(1);
+        assertThat(logs.list.getFirst().getFormattedMessage()).contains("요청 수 제한 건너뜀", "1건");
+    }
+
     /** 인증 필터가 해 주는 일("이번 요청은 이 키가 보냄" 기록)을 테스트에서 대신 한다 */
     private static void signInAs(ApiKeyRole role) {
         ApiKeyPrincipal principal = new ApiKeyPrincipal(7L, "cp_live_test0000", "테스트 키", role);
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
-
     }
 }
