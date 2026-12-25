@@ -1,4 +1,4 @@
-package com.uni.coinpremium.premium.adapter.in.web;
+package com.uni.coinpremium.premium.adapter.in.web.premium;
 
 import com.uni.coinpremium.premium.application.service.PremiumSnapshot;
 

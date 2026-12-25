@@ -1,4 +1,4 @@
-package com.uni.coinpremium.premium.adapter.in.web;
+package com.uni.coinpremium.premium.adapter.in.web.coin;
 
 import com.uni.coinpremium.contract.Exchange;
 import com.uni.coinpremium.contract.registry.Coin;

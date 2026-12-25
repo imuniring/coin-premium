@@ -1,4 +1,4 @@
-package com.uni.coinpremium.premium.adapter.in.web;
+package com.uni.coinpremium.premium.adapter.in.web.coin;
 
 import static com.uni.coinpremium.contract.Exchange.BINANCE;
 import static com.uni.coinpremium.contract.Exchange.UPBIT;

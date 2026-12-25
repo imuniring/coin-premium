@@ -1,4 +1,4 @@
-package com.uni.coinpremium.premium.adapter.in.web;
+package com.uni.coinpremium.premium.adapter.in.web.common;
 
 import com.uni.coinpremium.premium.application.exception.*;
 import org.slf4j.Logger;
@@ -14,9 +14,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * 애플리케이션 예외 → HTTP 응답(ProblemDetail) 변환
  */
 @RestControllerAdvice
-public class PremiumExceptionHandler {
+public class ApiExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(PremiumExceptionHandler.class);
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(InvalidSymbolException.class)
     public ProblemDetail handleInvalid(InvalidSymbolException e) {

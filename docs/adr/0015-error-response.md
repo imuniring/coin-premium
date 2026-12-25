@@ -8,7 +8,7 @@
 
 ## 결정
 - 모든 에러는 ProblemDetail(RFC 9457) + 고정 식별자 `code`
-- `ErrorCode` enum이 code와 HTTP 상태를 관리, `PremiumExceptionHandler`의 공통 메서드로 응답 생성
+- `ErrorCode` enum이 code와 HTTP 상태를 관리, `ApiExceptionHandler`(#133에서 이름 변경, 전 `PremiumExceptionHandler`)의 공통 메서드로 응답 생성
 
 | code | status | 상황 |
 | --- | --- | --- |

@@ -1,5 +1,7 @@
-package com.uni.coinpremium.premium.adapter.in.web;
+package com.uni.coinpremium.premium.adapter.in.web.premium;
 
+import com.uni.coinpremium.premium.adapter.in.web.common.InvalidIntervalException;
+import com.uni.coinpremium.premium.adapter.in.web.common.SymbolPath;
 import com.uni.coinpremium.premium.application.service.PremiumHistoryService;
 import com.uni.coinpremium.premium.application.service.PremiumQueryService;
 import com.uni.coinpremium.premium.domain.HistoryInterval;

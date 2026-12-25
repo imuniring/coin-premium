@@ -1,4 +1,4 @@
-package com.uni.coinpremium.premium.adapter.in.web;
+package com.uni.coinpremium.premium.adapter.in.web.common;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
