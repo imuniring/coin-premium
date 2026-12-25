@@ -36,12 +36,4 @@ Valkey 어댑터(Spring Data Redis)도 같은 Spring 예외를 던지므로, 저
 
 ## 배운 점
 - catch가 동작하지 않으면 로그의 **실제 예외 패키지**부터 본다.
-- 같은 실수가 두 번 나왔다. 반복되면 ArchUnit 규칙으로 막을 수 있다.
-
-```java
-@ArchTest
-static final ArchRule no_jooq_data_access_exception = noClasses()
-        .should().dependOnClassesThat()
-        .haveFullyQualifiedName("org.jooq.exception.DataAccessException")
-        .because("Spring Boot가 jOOQ 예외를 org.springframework.dao.DataAccessException으로 번역해서 던진다");
-```
+- 같은 실수가 두 번 나와서 ArchUnit 규칙으로 막았다 (#133): premium `ArchitectureTest`의 `jooqExceptionIsNotCaught`. jOOQ 쪽을 catch하면 테스트가 실패한다.

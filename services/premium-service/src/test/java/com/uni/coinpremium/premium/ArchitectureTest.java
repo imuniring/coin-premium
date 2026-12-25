@@ -1,11 +1,17 @@
 package com.uni.coinpremium.premium;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 /**
  * premium-service 헥사고날 구조 규칙
@@ -40,4 +46,30 @@ public class ArchitectureTest {
             .that().resideInAPackage("..premium.adapter.in..")
             .should().dependOnClassesThat().resideInAPackage("..premium.adapter.out..")
             .because("Controller·Listener가 저장소 구현체를 직접 쓰면 계층이 무너진다");
+
+    // 4. web 아래 패키지는 서로 물리지 않음 (coin → common, premium → common 한 방향)
+    @ArchTest
+    static final ArchRule webPackagesAreFreeOfCycles = slices()
+            .matching("com.uni.coinpremium.premium.adapter.in.web.(*)..")
+            .should().beFreeOfCycles();
+
+    // 5. DB 예외는 Spring 쪽 DataAccessException으로 잡음 (이름이 같은 jOOQ 쪽을 import하면 안 잡힘, 트러블슈팅 020)
+    @ArchTest
+    static final ArchRule jooqExceptionIsNotCaught = classes()
+            .should(notCatch("org.jooq.exception.DataAccessException"))
+            .because("Spring Boot가 jOOQ 예외를 org.springframework.dao.DataAccessException으로 바꿔서 던진다");
+
+    private static ArchCondition<JavaClass> notCatch(String exceptionName) {
+        return new ArchCondition<>("not catch " + exceptionName) {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                javaClass.getCodeUnits().stream()
+                        .flatMap(method -> method.getTryCatchBlocks().stream())
+                        .filter(block -> block.getCaughtThrowables().stream()
+                                .anyMatch(caught -> caught.getName().equals(exceptionName)))
+                        .forEach(block -> events.add(SimpleConditionEvent.violated(javaClass,
+                                exceptionName + " 을 catch함 " + block.getSourceCodeLocation())));
+            }
+        };
+    }
 }
