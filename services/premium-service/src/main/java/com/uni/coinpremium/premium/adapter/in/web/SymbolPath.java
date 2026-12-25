@@ -13,6 +13,7 @@ final class SymbolPath {
 
     private SymbolPath() {}
 
+    /** " btc " → "BTC", 형식이 틀리면 400 (입력값은 예외 메시지에 넣지 않음) */
     static String normalize(String symbol) {
         String normalized = symbol.trim().toUpperCase(Locale.ROOT);
         if (!FORMAT.matcher(normalized).matches()) {
