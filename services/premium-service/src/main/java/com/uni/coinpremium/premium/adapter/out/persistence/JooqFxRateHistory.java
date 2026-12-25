@@ -1,12 +1,12 @@
 package com.uni.coinpremium.premium.adapter.out.persistence;
 
+import static com.uni.coinpremium.premium.adapter.out.persistence.UtcDateTime.toInstant;
+import static com.uni.coinpremium.premium.adapter.out.persistence.UtcDateTime.utc;
 import static com.uni.coinpremium.premium.jooq.Tables.FX_RATE_HISTORY;
 
 import com.uni.coinpremium.premium.application.port.out.FxRateHistory;
 import com.uni.coinpremium.premium.domain.FxRate;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
@@ -37,10 +37,6 @@ public class JooqFxRateHistory implements FxRateHistory {
                 .where(FX_RATE_HISTORY.PUBLISHED_AT.le(utc(limit)))
                 .orderBy(FX_RATE_HISTORY.PUBLISHED_AT.desc())
                 .limit(1)
-                .fetchOptional(r -> new FxRate(r.value1(), r.value2().toInstant(ZoneOffset.UTC)));
-    }
-
-    private static LocalDateTime utc(Instant instant) {
-        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+                .fetchOptional(r -> new FxRate(r.value1(), toInstant(r.value2())));
     }
 }

@@ -15,9 +15,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 
+import static com.uni.coinpremium.premium.adapter.out.persistence.UtcDateTime.toInstant;
+import static com.uni.coinpremium.premium.adapter.out.persistence.UtcDateTime.utc;
 import static com.uni.coinpremium.premium.jooq.Tables.PREMIUM_SNAPSHOT;
 import static org.jooq.impl.DSL.*;
 
@@ -70,7 +71,7 @@ public class JooqPremiumHistoryRepository implements PremiumHistoryRepository {
                     .groupBy(tBucket)
                     .orderBy(tBucket)
                     .fetch(r -> new PremiumCandle(
-                            r.value1().toInstant(ZoneOffset.UTC),
+                            toInstant(r.value1()),
                             r.value2(),                                     // 시가
                             r.value3(),                                     // 고가
                             r.value4(),                                     // 저가
@@ -95,9 +96,5 @@ public class JooqPremiumHistoryRepository implements PremiumHistoryRepository {
     private static Field<LocalDateTime> truncate(String unit, LocalDateTime anchor) {
         return field("TIMESTAMPADD({0}, TIMESTAMPDIFF({0}, {1}, {2}), {1})",
                 SQLDataType.LOCALDATETIME, keyword(unit), inline(anchor), PREMIUM_SNAPSHOT.CAPTURED_AT);
-    }
-
-    private static LocalDateTime utc(Instant instant) {
-        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 }
