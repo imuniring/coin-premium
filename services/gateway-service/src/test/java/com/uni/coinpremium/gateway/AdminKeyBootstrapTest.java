@@ -5,17 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.uni.coinpremium.gateway.apikey.AdminKeyBootstrap;
 import com.uni.coinpremium.gateway.apikey.ApiKeys;
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -24,12 +18,12 @@ import org.springframework.test.context.DynamicPropertySource;
  * 첫 ADMIN 키: 기동 시 환경변수(여기서는 테스트 속성)의 원문을 등록
  * 이 클래스는 속성이 달라 자기만의 Spring 컨텍스트·MariaDB 컨테이너로 뜬다 → 처음엔 ADMIN이 없는 빈 DB
  */
-@Import(TestcontainersConfig.class)
+@Import({TestcontainersConfig.class, GatewayClient.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminKeyBootstrapTest {
 
     private static final String BOOTSTRAP_KEY = ApiKeys.generate().raw();
-    private static final FakePremium premium = startPremium();
+    private static final FakePremium premium = FakePremium.start();
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -42,18 +36,16 @@ class AdminKeyBootstrapTest {
         premium.stop();
     }
 
-    @LocalServerPort
-    int port;
+    @Autowired
+    GatewayClient gateway;
 
     @Autowired
     AdminKeyBootstrap bootstrap;
 
-    private final HttpClient client = HttpClient.newHttpClient();
-
     @Test
     @DisplayName("기동 시 등록된 키로 키 관리 API를 쓸 수 있다")
     void bootstrapKeyIsAdmin() throws Exception {
-        assertThat(get("/admin/api-keys", BOOTSTRAP_KEY).statusCode()).isEqualTo(200);
+        assertThat(gateway.get("/admin/api-keys", BOOTSTRAP_KEY).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -68,7 +60,7 @@ class AdminKeyBootstrapTest {
         String another = ApiKeys.generate().raw();
 
         assertThat(bootstrap.bootstrap(another)).isFalse();
-        assertThat(get("/admin/api-keys", another).statusCode()).isEqualTo(401);
+        assertThat(gateway.get("/admin/api-keys", another).statusCode()).isEqualTo(401);
     }
 
     @Test
@@ -77,20 +69,5 @@ class AdminKeyBootstrapTest {
         assertThatThrownBy(() -> bootstrap.bootstrap("my-secret-admin"))
                 .isInstanceOf(IllegalStateException.class)
                 .message().doesNotContain("my-secret-admin");
-    }
-
-    private HttpResponse<String> get(String path, String apiKey) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .header("X-API-Key", apiKey)
-                .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static FakePremium startPremium() {
-        try {
-            return new FakePremium();
-        } catch (IOException e) {
-            throw new IllegalStateException("가짜 premium 기동 실패", e);
-        }
     }
 }

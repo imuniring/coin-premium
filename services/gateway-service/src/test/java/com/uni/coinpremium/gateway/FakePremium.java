@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -25,7 +26,16 @@ class FakePremium {
     private final AtomicReference<String> lastRequestId = new AtomicReference<>();
     private final AtomicReference<String> lastApiKey = new AtomicReference<>();
 
-    FakePremium() throws IOException {
+    /** 테스트 클래스의 static 필드에서 바로 쓸 수 있게, 기동 실패를 unchecked 예외로 바꾼다 */
+    static FakePremium start() {
+        try {
+            return new FakePremium();
+        } catch (IOException e) {
+            throw new UncheckedIOException("가짜 premium 기동 실패", e);
+        }
+    }
+
+    private FakePremium() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);   // 0 = 빈 포트 아무거나
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());       // 느린 요청이 다른 요청을 막지 않게
         server.createContext("/v1/coins", this::coins);

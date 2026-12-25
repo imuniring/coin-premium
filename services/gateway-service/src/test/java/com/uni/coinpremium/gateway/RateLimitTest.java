@@ -2,17 +2,12 @@ package com.uni.coinpremium.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -21,14 +16,14 @@ import org.springframework.test.context.DynamicPropertySource;
  * 요청 수 제한: 한도 3, 창 1분 (테스트 도중 창이 끝나지 않게 길게)
  * 테스트마다 새 키를 발급해서 서로의 숫자가 섞이지 않게 한다
  */
-@Import({TestcontainersConfig.class, TestApiKeys.class})
+@Import({TestcontainersConfig.class, TestApiKeys.class, GatewayClient.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "gateway.rate-limit.client-limit=3",
         "gateway.rate-limit.window=1m"
 })
 class RateLimitTest {
 
-    private static final FakePremium premium = startPremium();
+    private static final FakePremium premium = FakePremium.start();
 
     @DynamicPropertySource
     static void premiumUrl(DynamicPropertyRegistry registry) {
@@ -40,13 +35,11 @@ class RateLimitTest {
         premium.stop();
     }
 
-    @LocalServerPort
-    int port;
+    @Autowired
+    GatewayClient gateway;
 
     @Autowired
     TestApiKeys keys;
-
-    private final HttpClient client = HttpClient.newHttpClient();
 
     @Test
     @DisplayName("CLIENT 키는 한도 안에서 통과하고, 응답 헤더에 남은 수가 2 → 1 → 0으로 줄어든다")
@@ -54,7 +47,7 @@ class RateLimitTest {
         String key = keys.issueActive();
 
         for (int expected = 2; expected >= 0; expected--) {
-            HttpResponse<String> response = get("/v1/coins", key);
+            HttpResponse<String> response = gateway.get("/v1/coins", key);
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(response.headers().firstValue("X-RateLimit-Limit")).hasValue("3");
             assertThat(response.headers().firstValue("X-RateLimit-Remaining")).hasValue(String.valueOf(expected));
@@ -66,10 +59,10 @@ class RateLimitTest {
     void rejectsOverLimit() throws Exception {
         String key = keys.issueActive();
         for (int i = 0; i < 3; i++) {
-            get("/v1/coins", key);
+            gateway.get("/v1/coins", key);
         }
 
-        HttpResponse<String> response = get("/v1/coins", key);
+        HttpResponse<String> response = gateway.get("/v1/coins", key);
 
         assertThat(response.statusCode()).isEqualTo(429);
         assertThat(response.body()).contains("RATE_LIMITED");
@@ -87,7 +80,7 @@ class RateLimitTest {
         String key = keys.issueAdmin();
 
         for (int i = 0; i < 5; i++) {
-            HttpResponse<String> response = get("/v1/coins", key);
+            HttpResponse<String> response = gateway.get("/v1/coins", key);
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(response.headers().firstValue("X-RateLimit-Remaining")).isEmpty();
         }
@@ -98,10 +91,10 @@ class RateLimitTest {
     void forbiddenRequestsAreNotCounted() throws Exception {
         String key = keys.issueActive();
         for (int i = 0; i < 5; i++) {
-            assertThat(get("/admin/api-keys", key).statusCode()).isEqualTo(403);
+            assertThat(gateway.get("/admin/api-keys", key).statusCode()).isEqualTo(403);
         }
 
-        HttpResponse<String> response = get("/v1/coins", key);
+        HttpResponse<String> response = gateway.get("/v1/coins", key);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("X-RateLimit-Remaining")).hasValue("2");
@@ -110,24 +103,8 @@ class RateLimitTest {
     @Test
     @DisplayName("키 없이 들어오는 /actuator/health 는 세지 않는다")
     void healthIsNotLimited() throws Exception {
-        HttpResponse<String> response = get("/actuator/health", null);
+        HttpResponse<String> response = gateway.get("/actuator/health", null);
 
         assertThat(response.headers().firstValue("X-RateLimit-Remaining")).isEmpty();
-    }
-
-    private HttpResponse<String> get(String path, String apiKey) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
-        if (apiKey != null) {
-            request.header("X-API-Key", apiKey);
-        }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static FakePremium startPremium() {
-        try {
-            return new FakePremium();
-        } catch (IOException e) {
-            throw new IllegalStateException("가짜 premium 기동 실패", e);
-        }
     }
 }

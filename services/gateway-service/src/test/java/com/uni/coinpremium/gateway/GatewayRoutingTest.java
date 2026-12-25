@@ -2,9 +2,6 @@ package com.uni.coinpremium.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.AfterAll;
@@ -14,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -22,14 +18,14 @@ import org.springframework.test.context.DynamicPropertySource;
  * gateway를 실제로 띄우고 가짜 premium 앞에서 동작을 확인한다.
  * 응답 대기 한도는 테스트 시간을 줄이려고 0.5초로 낮춘다 (가짜 premium의 느린 응답은 1.5초).
  */
-@Import({TestcontainersConfig.class, TestApiKeys.class})   // gateway가 뜨려면 DB가 필요 + 테스트용 키 발급
+@Import({TestcontainersConfig.class, TestApiKeys.class, GatewayClient.class})   // gateway가 뜨려면 DB가 필요 + 테스트용 키 발급
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.http.clients.read-timeout=500ms")
 class GatewayRoutingTest {
 
     // 스프링이 뜨기 전에 주소가 정해져 있어야 하므로 static으로 먼저 띄운다
-    private static final FakePremium premium = startPremium();
+    private static final FakePremium premium = FakePremium.start();
 
     @DynamicPropertySource
     static void premiumUrl(DynamicPropertyRegistry registry) {
@@ -41,8 +37,8 @@ class GatewayRoutingTest {
         premium.stop();
     }
 
-    @LocalServerPort
-    int port;
+    @Autowired
+    GatewayClient gateway;
 
     @Autowired
     TestApiKeys testApiKeys;
@@ -53,8 +49,6 @@ class GatewayRoutingTest {
     void issueKey() {
         apiKey = testApiKeys.issueActive();
     }
-
-    private final HttpClient client = HttpClient.newHttpClient();
 
     @Test
     @DisplayName("/v1/** 요청을 premium으로 보내고 응답을 그대로 돌려준다")
@@ -116,19 +110,10 @@ class GatewayRoutingTest {
     }
 
     private HttpResponse<String> get(String path, String requestId) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .header("X-API-Key", apiKey);
+        HttpRequest.Builder request = gateway.request(path, apiKey);
         if (requestId != null) {
             request.header("X-Request-Id", requestId);
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static FakePremium startPremium() {
-        try {
-            return new FakePremium();
-        } catch (IOException e) {
-            throw new IllegalStateException("가짜 premium 기동 실패", e);
-        }
+        return gateway.send(request);
     }
 }
