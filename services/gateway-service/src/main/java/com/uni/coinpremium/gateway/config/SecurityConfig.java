@@ -7,6 +7,7 @@ import com.uni.coinpremium.gateway.security.ApiKeyAuthenticationProvider;
 import com.uni.coinpremium.gateway.security.ProblemAccessDeniedHandler;
 import com.uni.coinpremium.gateway.security.ProblemAuthenticationEntryPoint;
 import jakarta.servlet.DispatcherType;
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -33,10 +34,11 @@ public class SecurityConfig {
                                             ProblemAuthenticationEntryPoint entryPoint,
                                             ProblemAccessDeniedHandler accessDeniedHandler,
                                             RateLimiter rateLimiter,
+                                            Clock clock,
                                             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
         ApiKeyAuthenticationFilter apiKeyFilter =
                 new ApiKeyAuthenticationFilter(new ProviderManager(provider), entryPoint);
-        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimiter, resolver);
+        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimiter, resolver, clock);
 
         return http
                 // 브라우저 로그인용 기능은 끈다 (API Key로 매 요청 인증하는 API 서버라 필요 없음)

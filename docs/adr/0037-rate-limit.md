@@ -41,7 +41,7 @@ ApiKeyAuthenticationFilter → AuthorizationFilter → RateLimitFilter → premi
 | CLIENT, 한도 안 | premium 응답 그대로 | `X-RateLimit-Limit`, `X-RateLimit-Remaining` |
 | CLIENT, 한도 넘음 | 429 `RATE_LIMITED` (ProblemDetail, premium으로 안 보냄) | `Retry-After`(초, 올림), `X-RateLimit-Remaining: 0`, `X-Request-Id` |
 | ADMIN, 키 없는 경로(`/actuator/health`) | 세지 않음 | 없음 |
-| Valkey 오류(`DataAccessException`) | 세지 않고 통과 + 경고 로그 | 없음 (남은 수를 모름) |
+| Valkey 오류(`DataAccessException`) | 세지 않고 통과 + 경고 로그 (10초에 한 번) | 없음 (남은 수를 모름) |
 
 ## 이유
 **Valkey에 세는 이유**: gateway가 여러 대면 각자 메모리에 세서 한도가 대수만큼 늘어난다. Valkey는 이미 premium·collector가 쓰는 공용 게시판이다.
@@ -59,7 +59,7 @@ ApiKeyAuthenticationFilter → AuthorizationFilter → RateLimitFilter → premi
 
 ## 트레이드오프
 - **창 경계에서 최대 2배가 몰릴 수 있다.** 창 끝 직전 60번 + 새 창 시작 직후 60번. 독차지 방지 목적에서는 받아들였다.
-- **Valkey 장애 동안은 한도가 없다.** 경고 로그로 알아챈다. 장애 동안 요청마다 경고가 찍혀 로그가 많아질 수 있다.
+- **Valkey 장애 동안은 한도가 없다.** 경고 로그로 알아챈다. 요청마다 찍으면 로그가 폭주하므로 10초에 한 번, 그동안 건너뛴 건수를 합쳐 찍는다 (#131).
 - **Valkey가 응답하지 않으면 요청마다 최대 `spring.data.redis.timeout`(500ms)을 기다린다.** 끊김·지연 시 실제 응답 시간은 5번 조각(Toxiproxy)에서 확인한다.
 - **키마다 다른 한도는 없다.** 필요해지면 `api_key`에 칸을 추가한다.
 - ~~Valkey가 죽으면 `/actuator/health`가 DOWN이 된다~~ → ADR 0038에서 Redis 상태 확인을 끔.
