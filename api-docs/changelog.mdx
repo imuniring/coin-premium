@@ -2,11 +2,15 @@
 title: "변경 이력"
 ---
 
-<Update label="v0.2.0 (예정)" description="2단계 진행 중">
+<Update label="v0.2.0" description="2026-12">
+  - **Breaking**: 모든 요청에 `X-API-Key` 헤더 필요. 없거나 틀리면 `401`
+  - 요청 한도: 키마다 1분에 60번. 남은 횟수는 `X-RateLimit-Remaining`, 초과하면 `429`와 `Retry-After`
   - 지원 코인 목록 `GET /v1/coins`, 코인 상세 `GET /v1/coins/{symbol}`
   - 일시 장애 대응: 시세 저장소 장애 시 현재 김프를 마지막 값으로 응답 (`"stale": true`)
   - 현재 김프 응답에 `stale` 추가 (최신이 아닐 수 있는 값이면 `true`)
-  - 에러 코드 추가: `MARKET_DATA_UNAVAILABLE`, `HISTORY_UNAVAILABLE` (모두 503)
+  - 에러 코드 추가
+    - 인증·한도: `API_KEY_MISSING`, `API_KEY_INVALID` (401), `ACCESS_DENIED` (403), `RATE_LIMITED` (429)
+    - 일시 장애: `MARKET_DATA_UNAVAILABLE`, `HISTORY_UNAVAILABLE`, `AUTH_UNAVAILABLE` (503), `UPSTREAM_UNAVAILABLE` (502), `UPSTREAM_TIMEOUT` (504)
   - 김프 추이: 수집이 끊긴 구간을 거래소 과거 1분 캔들로 자동 보정
 </Update>
 

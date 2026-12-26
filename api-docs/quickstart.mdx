@@ -2,9 +2,13 @@
 title: "시작하기"
 ---
 
+## API Key
+
+모든 요청에 발급받은 키를 `X-API-Key` 헤더로 보냅니다. 키는 발급할 때 한 번만 보여 주므로 안전한 곳에 보관하고, 웹 페이지나 앱 코드처럼 사용자가 볼 수 있는 곳에는 넣지 마세요.
+
 ## 현재 김프 조회
 ```bash
-curl https://<API 주소>/v1/coins/BTC/premium
+curl -H "X-API-Key: $API_KEY" https://<API 주소>/v1/coins/BTC/premium
 ```
 
 ## 오래된 값 처리 (필수)
@@ -37,8 +41,20 @@ curl https://<API 주소>/v1/coins/BTC/premium
 
 ## 최근 하루 김프 추이 (1시간 캔들)
 ```bash
-curl "https://<API 주소>/v1/coins/BTC/premium/history?interval=1h"
+curl -H "X-API-Key: $API_KEY" "https://<API 주소>/v1/coins/BTC/premium/history?interval=1h"
 ```
+
+## 요청 한도
+
+키마다 **1분에 60번**까지 요청할 수 있습니다. 1분은 그 키의 첫 요청부터 셉니다.
+
+| 응답 헤더 | 뜻 |
+| --- | --- |
+| `X-RateLimit-Limit` | 1분 동안 보낼 수 있는 횟수 |
+| `X-RateLimit-Remaining` | 남은 횟수 |
+| `Retry-After` | (`429`일 때) 다시 요청할 수 있을 때까지 남은 초 |
+
+`429 RATE_LIMITED`를 받으면 `Retry-After`만큼 기다린 뒤 다시 요청하세요. 여러 화면에서 같은 값을 쓴다면, 서버에서 한 번 받아 나눠 주는 편이 좋습니다.
 
 ## 응답이 503이라면
 서비스 기동 직후에는 시세·환율이 모이기 전이라 `503`과 `Retry-After` 헤더가 반환됩니다.

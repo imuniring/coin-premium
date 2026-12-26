@@ -7,17 +7,77 @@
   },
   "servers": [
     {
-      "url": "http://localhost:8081",
-      "description": "Generated server url"
+      "url": "http://localhost:8083",
+      "description": "gateway (로컬)"
     }
   ],
   "tags": [
+    {
+      "name": "Coin",
+      "description": "지원 코인 조회"
+    },
     {
       "name": "Premium",
       "description": "김치프리미엄 조회"
     }
   ],
   "paths": {
+    "/v1/coins": {
+      "get": {
+        "tags": [
+          "Coin"
+        ],
+        "summary": "지원 코인 목록",
+        "description": "김프를 조회할 수 있는 코인과 거래소별 마켓 코드",
+        "operationId": "getCoins",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoinListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/coins/{symbol}": {
+      "get": {
+        "tags": [
+          "Coin"
+        ],
+        "summary": "코인 상세",
+        "description": "지원하지 않는 코인이면 404",
+        "operationId": "getCoin",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "description": "코인 심볼 (대소문자 무관)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "BTC"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoinResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/coins/{symbol}/premium": {
       "get": {
         "tags": [
@@ -232,7 +292,63 @@
             }
           }
         }
+      },
+      "CoinMarket": {
+        "type": "object",
+        "properties": {
+          "exchange": {
+            "type": "string",
+            "enum": [
+              "UPBIT",
+              "BINANCE"
+            ]
+          },
+          "market": {
+            "type": "string",
+            "example": "KRW-BTC"
+          }
+        }
+      },
+      "CoinResponse": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoinMarket"
+            }
+          }
+        }
+      },
+      "CoinListResponse": {
+        "type": "object",
+        "properties": {
+          "coins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoinResponse"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
       }
     }
-  }
+  },
+  "security": [
+    {
+      "ApiKey": []
+    }
+  ]
 }
