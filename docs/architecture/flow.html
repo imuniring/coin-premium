@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko" class="theme-auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>coin-premium 구조와 흐름</title>
+<meta name="claude:search" content="coin-premium 김치프리미엄 서비스의 전체 구조도. 상황(시세 수집, API 요청, 리더 교대, 장애)을 고르면 지도 위에서 흐름이 한 단계씩 진행된다. 아키텍처 다이어그램, 시스템 설명서.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fafaf9,#0d0f14);--surface:light-dark(#fff,#171a21);--surface-hover:light-dark(#eef2ff,#212738);--border:light-dark(#d9dde5,#323846);--text:light-dark(#0f172a,#ededed);--text-secondary:light-dark(#52607a,#a7b0c0);--accent:light-dark(#2563eb,#6ea0ff);--accent-secondary:light-dark(#1e3a8a,#16244a);--positive:light-dark(#047857,#34d399);--negative:light-dark(#be123c,#fb7185);--warning:light-dark(#b45309,#fbbf24)}
+:root[data-theme=light],.theme-light{color-scheme:light}:root[data-theme=dark],.theme-dark{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+h1,h2,h3{line-height:1.2;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(1.9rem,4.6vw,2.9rem)}h2{font-size:clamp(1.5rem,3.4vw,2rem)}h3{font-size:1.15rem}
+p{margin:0;max-width:68ch}.wrap{max-width:1180px;margin:auto;padding:0 20px}
+section{padding:56px 0}.sub{color:var(--text-secondary);margin-top:8px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;overflow-wrap:anywhere}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.scroll{overflow-x:auto}
+@keyframes fadeInUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.animate{animation:fadeInUp .5s ease-out both}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{.tabs,.nav{display:none}section{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main id="main-content">
+
+<style>
+.hero{background:var(--accent-secondary);color:#fff;padding:32px 0 28px}.hero p{color:#d5e0ff;margin-top:8px}
+.stage{padding:20px 0 56px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button,.nav button{font:inherit;font-size:15px;font-weight:600;line-height:1.3;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer}
+.tabs button:hover,.nav button:hover{background:var(--surface-hover)}
+.tabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:light-dark(#fff,#0b1020)}
+.board{display:grid;grid-template-columns:minmax(0,1fr) 320px;border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+.map{padding:8px}.map svg{display:block;width:100%;min-width:680px;height:auto}
+.e{fill:none;stroke:var(--border);stroke-width:2}.e.hid{opacity:0}
+.e.on{stroke:var(--accent);stroke-width:4;stroke-dasharray:10 7;animation:go .7s linear infinite;opacity:1}
+.e.on.rev{animation-direction:reverse}.e.on.bad{stroke:var(--negative);animation:none}
+@keyframes go{to{stroke-dashoffset:-17}}
+.n{cursor:pointer}.n rect{fill:var(--bg);stroke:var(--border);stroke-width:2}
+.n text{fill:var(--text);text-anchor:middle;font-size:17px;font-weight:700}.n .s{font-size:13.5px;font-weight:500;fill:var(--text-secondary)}
+.n:hover rect{fill:var(--surface-hover)}.n.on rect{stroke:var(--accent);stroke-width:3;fill:var(--surface-hover)}
+.n.dead rect{stroke:var(--negative);stroke-width:3;stroke-dasharray:6 5}.n.dead text{fill:var(--negative)}
+.n:focus-visible{outline:none}.n:focus-visible rect{stroke:var(--accent);stroke-width:5}
+.side{border-inline-start:1px solid var(--border);padding:20px;display:flex;flex-direction:column;gap:10px;min-height:340px}
+.count{color:var(--text-secondary);font-size:14px;font-weight:600}.side .ex{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:14px;white-space:pre-line;font-family:ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.side .cls{font-size:14px;color:var(--text-secondary)}
+.nav{display:flex;gap:8px;margin-top:auto;padding-top:8px}.nav button{flex:1}.nav button:disabled{opacity:.4;cursor:default}
+@media(max-width:900px){.board{grid-template-columns:minmax(0,1fr)}.side{border-inline-start:0;border-top:1px solid var(--border);min-height:300px}}
+</style>
+<section class="hero"><div class="wrap animate">
+<h1>coin-premium 구조와 흐름</h1>
+<p>상황을 고르고 “다음”을 눌러 보세요. 데이터가 어디서 어디로 가는지 한 단계씩 진행됩니다. 상자를 누르면 그 부품의 설명이 나옵니다.</p>
+</div></section>
+<section class="stage" aria-label="구조 지도"><div class="wrap">
+<div class="tabs" id="tabs"></div>
+<div class="board"><div class="map scroll"><svg viewBox="0 0 860 480" id="svg" role="group" aria-label="서비스와 저장소가 연결된 지도"></svg></div>
+<div class="side"><div class="count" id="count"></div><h3 id="t"></h3><p id="d" aria-live="polite"></p><div class="ex" id="x"></div><div class="cls" id="c"></div>
+<div class="nav"><button id="prev">이전</button><button id="next">다음</button></div></div></div>
+</div></section>
+
+<style>
+.gate{background:var(--surface);border-block:1px solid var(--border)}
+.gates{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:24px}
+.gates div{border-top:6px solid var(--accent);background:var(--bg);padding:14px;border-radius:0 0 8px 8px}
+.gates b{display:block;font-size:1.05rem}.gates span{display:block;font-size:14px;color:var(--text-secondary)}
+.gates em{display:block;margin-top:10px;font-style:normal;font-weight:700;color:var(--negative)}
+@media(max-width:800px){.gates{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="gate"><div class="wrap">
+<h2>요청은 다섯 관문을 지나고, 막힌 곳마다 번호가 다르다</h2>
+<p class="sub">앞에서 막히면 뒤로 가지 않습니다. 그래서 401과 403은 요청 수에 세지 않습니다.</p>
+<div class="gates" id="gates"></div>
+</div></section>
+
+<style>
+.rows{margin-top:24px;display:grid;gap:22px}.row{display:grid;grid-template-columns:230px minmax(0,1fr);gap:6px 20px;align-items:center}
+.row strong{display:block}.row small{font-size:14px;color:var(--text-secondary)}
+.bar{display:flex;align-items:center;gap:10px;font-size:15px;margin:4px 0}.bar i{display:block;height:20px;border-radius:4px;background:var(--border);flex:none;max-width:60%}.bar.after i{background:var(--positive)}.bar.after{font-weight:700}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:36px}.facts div{border-top:2px solid var(--text);padding-top:12px}
+.facts b{display:block;font-size:2rem;line-height:1.2;letter-spacing:-.02em}
+@media(max-width:700px){.row,.facts{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section><div class="wrap">
+<h2>장애가 나도 60초씩 멈추지 않게 됐다</h2>
+<p class="sub">장애를 직접 일으켜 잰 값입니다. 막대는 사용자가 기다린 시간입니다.</p>
+<div class="rows" id="bars"></div>
+<div class="facts">
+<div><b>0건</b>Kafka를 3분 멈췄을 때 받지 못한 체결. 전에는 약 19,000건(추정)이었습니다.</div>
+<div><b>13.8초</b>수집하던 서버를 강제로 껐을 때 다른 서버가 이어받기까지 걸린 시간입니다.</div>
+<div><b>30분 → 0분</b>수집이 멈춘 동안 옛날 김프가 진짜 기록처럼 저장되던 시간. 이제 비워 두고 나중에 채웁니다.</div>
+</div></div></section>
+
+<style>
+.scale{background:var(--surface);border-block:1px solid var(--border)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:24px}
+.cols h3{margin-bottom:10px}.boxes{display:flex;gap:6px;margin-bottom:12px}
+.boxes span{flex:1;text-align:center;border-radius:6px;padding:10px 4px;font-size:14px;font-weight:600;border:2px dashed var(--border);color:var(--text-secondary)}
+.boxes .w{background:var(--accent);border:2px solid var(--accent);color:light-dark(#fff,#0b1020)}
+.cols p{font-size:15px}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="scale"><div class="wrap">
+<h2>세 대씩 띄우면 누가 일하나</h2>
+<p class="sub">파란색이 실제로 일하는 서버입니다.</p>
+<div class="cols">
+<div><h3>collector</h3><div class="boxes"><span class="w">수집</span><span>대기</span><span>대기</span></div><p>둘이 수집하면 같은 시세가 두 번 들어갑니다. 그래서 한 대만 일하고 나머지는 대기합니다. 빨라지지는 않고, <strong>죽어도 이어집니다.</strong></p></div>
+<div><h3>premium</h3><div class="boxes"><span class="w">조회·수신</span><span class="w">조회·수신</span><span class="w">조회·수신</span></div><p>모두 일합니다. 최신 시세를 Valkey에 모아 두어 누구에게 물어도 같은 답입니다. 단, 1분마다 저장하는 일은 <strong>그때그때 한 대만</strong> 합니다.</p></div>
+<div><h3>gateway</h3><div class="boxes"><span class="w">입구</span><span class="w">입구</span><span class="w">입구</span></div><p>모두 일합니다. 요청 수를 Valkey에 함께 적으므로 어느 입구로 와도 <strong>1분 60번 한도를 같이 씁니다.</strong></p></div>
+</div></div></section>
+
+<style>
+.road{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 16px}
+.road li{border-top:4px solid var(--accent);padding-top:10px;font-size:15px}.road b{display:block;font-size:1rem}.road .todo{grid-column:1/-1;border-top-style:dashed;border-color:var(--border);color:var(--text-secondary)}
+@media(max-width:800px){.road{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.road{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section><div class="wrap">
+<h2>2단계에서 하나씩 쌓은 것</h2>
+<ol class="road" id="road"></ol>
+</div></section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+// 상자: x, y, 폭, 높이, 이름, 짧은 비유, 설명, 핵심 클래스
+const N={
+cli:[10,55,105,46,'사용자','화면·앱','API를 쓰는 화면이나 앱입니다. 모든 요청에 API Key를 붙여 gateway로 보냅니다.',''],
+gw:[185,40,150,76,'gateway','정문 경비실','바깥 요청의 유일한 입구입니다. 누구인지, 들어와도 되는지, 너무 자주 오지 않는지 확인한 뒤 premium으로 보냅니다.','SecurityConfig, RateLimitFilter'],
+pre:[530,40,150,76,'premium','김프 계산기','시세와 환율을 받아 김프를 계산합니다. 조회에 답하고, 1분마다 저장하고, 빈 구간을 채웁니다.','PremiumQueryService, PremiumSnapshotService, BackfillService'],
+db:[735,40,115,76,'MariaDB','기록 보관소','오래 남겨야 하는 것을 저장합니다. 1분 김프 이력, 환율 이력, API Key의 지문이 있습니다. 키 원문은 저장하지 않습니다.','JooqPremiumSnapshotRepository, ApiKeyRepository'],
+up:[10,215,105,46,'Upbit','국내 시세','국내 원화 가격입니다. 체결이 일어날 때마다 WebSocket으로 보내 줍니다.','UpbitWebSocketClient'],
+bn:[10,285,105,46,'Binance','해외 시세','해외 달러(USDT) 가격입니다. Upbit처럼 WebSocket으로 받습니다.','BinanceWebSocketClient'],
+ex:[10,355,105,46,'수출입은행','환율','하루에 한 번 고시되는 공식 환율입니다. 30분마다 확인합니다.','KoreaEximClient'],
+a:[185,225,150,76,'collector A','리더 · 수집 중','거래소와 환율을 받아 Kafka에 넣습니다. 여러 대 중 리더 한 대만 일합니다.','LeaderElection, CollectionReconciler, ExchangeWebSocketClient'],
+b:[185,340,150,62,'collector B','대기','A와 똑같은 프로그램입니다. A가 죽을 때를 대비해 5초마다 열쇠가 비었는지 봅니다.','LeaderElection'],
+k:[385,235,95,56,'Kafka','우편함','collector가 넣고 premium이 꺼내 갑니다. 한쪽이 잠시 멈춰도 다른 쪽은 계속 일할 수 있습니다.','KafkaTickerPublisher, MarketDataKafkaListener'],
+v:[735,235,115,56,'Valkey','공용 게시판','모두가 함께 보는 빠른 메모판입니다. 최신 시세, 리더 이름, 요청 횟수, 스케줄러 락이 적혀 있습니다.','ValkeyMarketDataRepository, RateLimiter'],
+f:[385,425,95,46,'flagd','스위치','프로그램을 다시 켜지 않고 거래소 수집이나 보정을 끄고 켭니다.','FlagdCollectionSwitch, FlagdBackfillSwitch']};
+const E={cg:'M115 78H185',gp:'M335 78H530',pd:'M680 78H735',gd:'M260 40V18H792V40',gv:'M300 116V165H792V235',pv:'M630 116V263H735',
+ua:'M115 238H185',ba:'M115 308H150V263H185',xa:'M115 378H140V288H185',ak:'M335 263H385',kp:'M480 263H580V116',av:'M310 301V318H792V291',
+bv:'M335 380H822V291',ub:'M115 246H168V355H185',bb:'M115 318H158V385H185',bk:'M335 360H432V291',fa:'M385 448H360V285H335',fp:'M480 448H705V100H680',pu:'M530 100H505V190H62V215'};
+const HID=['ub','bb','bk','pu'];
+// 단계: 제목, 설명, 예시, 켜지는 선(-는 반대 방향, !는 끊김), 켜지는 상자, 죽은 상자, 클래스
+const S=[
+['시세 → 김프',[
+['거래소가 체결을 보낸다','누군가 비트코인을 사고팔 때마다 거래소가 알려 줍니다. 리더인 collector A만 받습니다.','Upbit    BTC 107,000,000원\nBinance  BTC 79,500 USDT','ua ba','up bn a','','ExchangeWebSocketClient'],
+['Kafka 우편함에 넣는다','받은 시세를 먼저 메모리 보관함에 넣고, 전담 직원(스레드)이 Kafka로 보냅니다. Kafka가 느려도 받는 일은 멈추지 않습니다.','토픽: market.ticker.v1\n키: BTC','ak','a k','','BufferedTickerPublisher'],
+['premium이 꺼내 게시판에 적는다','최신 가격만 필요하므로 이전 값을 덮어씁니다. 게시판이 공용이라 premium이 여러 대여도 같은 값을 봅니다.','quote:UPBIT:BTC   = 107,000,000\nquote:BINANCE:BTC = 79,500','kp pv','k pre v','','MarketDataKafkaListener'],
+['환율도 같은 길로 온다','30분마다 확인합니다. 최신 값은 Valkey에, 지난 기록은 MariaDB에도 남깁니다.','fx:USD-KRW = 1,340','xa ak kp pv pd','ex a k pre v db','','ExchangeRateScheduler'],
+['매 분 0초에 계산해서 저장한다','게시판의 세 값을 읽어 계산합니다. 시세가 60초 넘게 오래됐으면 저장하지 않고 비워 둡니다.','107,000,000 ÷ (79,500 × 1,340) − 1\n= 김프 약 0.44%','-pv pd','v pre db','','PremiumSnapshotService']]],
+['API 요청 하나',[
+['키를 붙여 요청한다','모든 요청은 정문인 gateway로 옵니다. 들어오자마자 요청 번호를 붙여, 나중에 로그를 찾을 수 있게 합니다.','GET /v1/coins/BTC/premium\nX-API-Key: cp_live_...','cg','cli gw','','RequestIdFilter'],
+['누구인지 확인한다','키의 지문을 DB에서 찾습니다. 한 번 확인한 키는 30초 동안 기억해 DB를 다시 보지 않습니다.','틀린 키 → 401\n키 없음 → 401','gd','gw db','','ApiKeyAuthenticationProvider'],
+['몇 번째 요청인지 센다','키마다 1분에 60번까지입니다. 게시판에 횟수를 적으므로 gateway가 여러 대여도 함께 셉니다.','60번 이하 → 통과 (남은 횟수: 59)\n넘으면 → 429','gv','gw v','','RateLimitFilter, RateLimiter'],
+['premium에 넘긴다','키 원문은 떼고 요청 번호만 넘깁니다. premium은 누가 보냈는지 몰라도 됩니다.','X-Request-Id: 62c396ba-...','gp','gw pre','','라우팅 설정 (application.yml)'],
+['그 자리에서 계산한다','DB가 아니라 게시판의 최신 값으로 계산합니다. 그래서 DB가 느려도 현재 김프는 빠릅니다.','','-pv','v pre','','PremiumQueryService'],
+['답이 되돌아온다','같은 길로 돌아옵니다. stale이 true면 최신이 아닐 수 있다는 뜻입니다.','200 OK\n{ "premiumRate": 0.44, "stale": false }','-gp -cg','pre gw cli','','PremiumController']]],
+['리더가 죽으면',[
+['평소: A가 열쇠를 갖고 있다','게시판에 A의 이름이 적혀 있고, 15초 뒤 저절로 지워집니다. A는 5초마다 다시 15초로 늘립니다.','leader:collector = A  (15초)','av ua ba ak','a v up bn k','','LeaderElection'],
+['A가 갑자기 꺼진다','시세가 끊깁니다. A가 이름을 다시 적지 못하므로 남은 시간이 줄어듭니다.','leader:collector = A  (9초 … 3초 … )','!av !ua !ba','v b','a',''],
+['열쇠가 저절로 사라진다','아무도 손대지 않아도 시간이 지나면 지워집니다. 5초마다 확인하던 B가 빈자리를 발견하고 자기 이름을 적습니다.','leader:collector = B  (15초)','bv','b v','a','LeaderElection'],
+['B가 수집을 이어받는다','B가 거래소에 연결하고 Kafka로 보냅니다. 실제로 재 보니 약 13.8초 걸렸습니다.','','ub bb bk kp','up bn b k pre','a','CollectionReconciler'],
+['빈 시간은 나중에 채운다','끊겼던 몇 초에서 몇 분은 premium이 거래소의 과거 데이터로 채웁니다. “빈 구간 채우기”에서 볼 수 있습니다.','','pu pd','pre up bn db','a','BackfillService']]],
+['빈 구간 채우기',[
+['10분마다 빈 분을 찾는다','최근 6시간에서 1분 기록이 빠진 곳을 찾습니다.','14:00 있음\n14:01 없음\n14:02 없음\n14:03 있음','-pd','db pre','','GapDetectionService'],
+['거래소에 과거 가격을 묻는다','거래소는 지난 1분 가격(캔들)을 보관하고 있습니다. Upbit와 Binance에 직접 물어봅니다.','14:01, 14:02의 마지막 가격','pu','pre up bn','','UpbitCandleClient, BinanceKlineClient'],
+['그때의 환율을 찾는다','지금 환율이 아니라 그 시각에 쓰던 환율을 DB 이력에서 찾습니다. 새 환율은 오전 11시부터 적용합니다.','','-pd','db pre','','FxSwitchRule'],
+['빈 칸만 채운다','이미 있는 기록은 건드리지 않습니다. 나중에 채운 값이라는 표시(BACKFILL)도 남깁니다.','14:01  0.43  BACKFILL\n14:02  0.45  BACKFILL','pd','pre db','','BackfillService']]],
+['Valkey 장애',[
+['게시판이 쓰러졌다','최신 시세, 리더 이름, 요청 횟수를 모두 볼 수 없습니다. 하지만 서비스는 멈추지 않습니다.','','!pv !gv !av','pre gw a','v',''],
+['김프는 마지막 값으로 답한다','premium은 30초마다 김프를 자기 메모리에도 기억해 둡니다. 0.5초만 기다려 보고 그 값을 줍니다.','200 OK (0.51초)\n{ "premiumRate": 0.44, "stale": true }','cg gp !pv','cli gw pre','v','PremiumQueryService'],
+['요청 수는 세지 않고 통과시킨다','횟수를 못 센다고 모두 막으면 서비스 전체가 멈춥니다. 대신 경고 로그를 10초에 한 번 남깁니다.','WARN 요청 수 제한 건너뜀\n- 지난 경고 이후 1000건','cg !gv gp','cli gw pre','v','RateLimitFilter, SkipLogThrottle'],
+['수집은 잠시 멈춘다','리더 이름을 확인할 수 없으면 두 대가 동시에 수집할 위험이 있습니다. 그래서 마지막으로 확인한 기한까지만 일하고 스스로 멈춥니다.','','!av !ua !ba','a','v','LeaderElection'],
+['돌아오면 스스로 회복한다','리더를 다시 뽑고 시세가 들어옵니다. 멈춘 동안의 기록은 보정으로 채웁니다.','','av ua ba ak kp pv','a v up bn k pre','','']]],
+['Kafka 장애',[
+['우편함이 닫혔다','collector가 보낼 곳이 없습니다.','','!ak !kp','a pre','k',''],
+['collector는 계속 받아 둔다','거래소는 기다려 주지 않으므로 메모리 보관함에 최대 50,000건을 쌓습니다. 넘치면 그때부터 새로 온 시세를 잃습니다.','보관함: 30,125건','ua ba !ak','up bn a','k','BufferedTickerPublisher'],
+['premium은 오래된 값이라고 알린다','새 시세가 60초 넘게 안 오면 stale을 true로 바꿉니다. 이때는 1분 저장도 하지 않습니다.','{ "stale": true }','-pv -gp -cg','v pre gw cli','k','PremiumQueryService'],
+['열리면 밀린 것을 한꺼번에 보낸다','쌓아 둔 30,125건이 10초 안에 모두 나갔습니다. 잃어버린 체결은 0건이었습니다.','보관함: 0건','ak kp pv','a k pre v','','']]],
+['MariaDB 장애',[
+['기록 보관소가 멈췄다','이력과 API Key를 읽을 수 없습니다.','','!pd !gd','pre gw','db',''],
+['현재 김프는 그대로 나온다','현재 값은 게시판만 보고 계산하므로 영향이 없습니다.','200 OK','cg gp -pv','cli gw pre v','db','PremiumQueryService'],
+['추이 조회는 빨리 실패한다','DB가 있어야만 답할 수 있습니다. 끝없이 기다리게 하지 않고 약 3.2초 안에 알려 줍니다.','503 HISTORY_UNAVAILABLE','cg gp !pd','cli gw pre','db','PremiumHistoryService'],
+['처음 보는 키는 확인할 수 없다','최근 30초 안에 확인한 키는 통과합니다. 처음 보는 키는 틀렸다(401)가 아니라 확인할 수 없다(503)고 답합니다.','503 AUTH_UNAVAILABLE','cg !gd','cli gw','db','ApiKeyAuthenticationProvider']]]];
+$('svg').innerHTML=Object.entries(E).map(([k,d])=>`<path class="e${HID.includes(k)?' hid':''}" data-e="${k}" d="${d}"/>`).join('')+
+Object.entries(N).map(([k,[x,y,w,h,t,s]])=>`<g class="n" data-n="${k}" tabindex="0" role="button" aria-label="${t}, ${s}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/><text x="${x+w/2}" y="${y+h/2-3}">${t}</text><text class="s" x="${x+w/2}" y="${y+h/2+15}">${s}</text></g>`).join('');
+$('tabs').innerHTML=S.map((s,i)=>`<button id="tab${i}" data-i="${i}">${s[0]}</button>`).join('');
+let si=0,st=0,info=null;
+function draw(){
+  const step=S[si][1][st],[t,d,x,es,ns,dead,c]=step;
+  const on=new Map(es.split(' ').filter(Boolean).map(e=>[e.replace(/^[-!]/,''),e[0]]));
+  document.querySelectorAll('.e').forEach(p=>{const k=p.dataset.e,m=on.get(k);p.setAttribute('class','e'+(HID.includes(k)?' hid':'')+(m?' on':'')+(m==='-'?' rev':'')+(m==='!'?' bad':''))});
+  document.querySelectorAll('.n').forEach(g=>{const k=g.dataset.n;g.setAttribute('class','n'+(ns.split(' ').includes(k)?' on':'')+(dead.split(' ').includes(k)?' dead':''))});
+  document.querySelectorAll('.n').forEach(g=>{const k=g.dataset.n,dd=dead.split(' ').includes(k);
+    g.querySelector('.s').textContent=dd?(k==='a'?'꺼짐':'멈춤'):k==='b'&&si===2&&st>1?'새 리더':k==='a'&&si===4&&st===3?'수집 멈춤':N[k][5]});
+  const m=document.querySelector('.map');if(m.scrollWidth>m.clientWidth){const xs=ns.split(' ').filter(Boolean).map(k=>N[k][0]+N[k][2]/2);
+    m.scrollLeft=(Math.min(...xs)+Math.max(...xs))/2/860*m.scrollWidth-m.clientWidth/2}
+  document.querySelectorAll('#tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===si));
+  const n=info&&N[info];
+  $('count').textContent=n?'부품 설명':`${S[si][0]} · ${st+1} / ${S[si][1].length}`;
+  $('t').textContent=n?`${n[4]} (${n[5]})`:t;$('d').textContent=n?n[6]:d;
+  $('x').textContent=n?'':x;$('x').hidden=n||!x;
+  const cl=n?n[7]:c;$('c').textContent=cl?'코드: '+cl:'';
+  $('prev').disabled=!n&&st===0;$('prev').textContent=n?'흐름으로 돌아가기':'이전';
+  $('next').hidden=!!n;$('next').textContent=st===S[si][1].length-1?'처음부터':'다음';
+}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){si=+b.dataset.i;st=0;info=null;draw()}};
+$('next').onclick=()=>{st=(st+1)%S[si][1].length;draw()};
+$('prev').onclick=()=>{if(info)info=null;else if(st)st--;draw()};
+const pick=e=>{const g=e.target.closest('.n');if(g){info=g.dataset.n;draw();return true}};
+$('svg').onclick=pick;$('svg').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&pick(e))e.preventDefault()};
+$('gates').innerHTML=[['인증','누구인가?','틀린 키 401'],['인가','여기 들어와도 되나?','키 없음 401, 권한 없음 403'],['요청 수','1분 60번 안인가?','초과 429'],['전달','premium이 받나?','꺼짐 502, 느림 504'],['premium','답할 값이 있나?','없으면 503']].map(([a,b,c])=>`<div><b>${a}</b><span>${b}</span><em>${c}</em></div>`).join('');
+$('bars').innerHTML=[['Valkey가 멈췄을 때','현재 김프 조회',60,'60초 뒤 500 에러',.51,'0.51초, 마지막 값으로 응답'],['MariaDB가 답하지 않을 때','김프 추이 조회',60,'60초 넘게 무응답',3.2,'3.2초, 503으로 알려 줌']].map(([a,b,x,xt,y,yt])=>`<div class="row"><div><strong>${a}</strong><small>${b}</small></div><div><div class="bar"><i style="width:${x}%"></i>${xt}</div><div class="bar after"><i style="width:${y}%"></i>${yt}</div></div></div>`).join('');
+$('road').innerHTML=[['관측 기반','로그에 번호를 붙여 한 요청을 따라갈 수 있게'],['외부 장애 방어','재시도, 서킷 브레이커, 시세 보관함'],['여러 대 실행','공용 게시판, 리더 선출, 스케줄러 락'],['코인 목록 관리','코인 추가를 한 곳에서'],['빈 구간 보정','끊긴 동안의 김프를 나중에 채우기'],['장애 주입 테스트','일부러 고장 내서 확인'],['Feature Flag','다시 켜지 않고 기능 끄고 켜기'],['gateway','API Key, 권한, 요청 수 제한'],['다음: 3단계','통합 캔들, 전체 코인 김프, 키별 권한 플래그',1]].map(([a,b,c])=>`<li${c?' class="todo"':''}><b>${a}</b>${b}</li>`).join('');
+draw();
+}
+</script>
+</body>
+</html>
