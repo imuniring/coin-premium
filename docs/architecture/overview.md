@@ -1,5 +1,7 @@
 # 아키텍처 개요
 
+한 단계씩 눌러 보려면 [구조와 흐름 페이지](https://imuniring.github.io/coin-premium/architecture/flow.html)(원본: [flow.html](flow.html))를 연다.
+
 2단계(v0.2.0) 기준이다. 결정의 배경은 [ADR](../adr/README.md), 이벤트 형식은 [이벤트 명세](../events.md), 화면에 보이는 규칙은 [데이터 정책](../policy.md)에 있다.
 
 ## 전체 그림

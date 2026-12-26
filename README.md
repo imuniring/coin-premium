@@ -23,6 +23,7 @@ flowchart LR
 - 수집과 계산은 Kafka로만 이어져, 한쪽이 멈춰도 다른 쪽은 계속 돕니다.
 - collector와 premium은 헥사고날(포트·어댑터) 구조이며, ArchUnit 테스트로 의존 규칙을 강제합니다.
 - Valkey는 최신 시세 말고도 리더 선출, 스케줄러 락, 요청 수 세기에 함께 씁니다.
+- **[눌러 보는 구조와 흐름](https://imuniring.github.io/coin-premium/architecture/flow.html)**: 시세 수집, API 요청, 장애 상황을 한 단계씩 따라가기
 - 자세한 그림과 흐름: [아키텍처 개요](docs/architecture/overview.md)
 
 ## 주요 성과
