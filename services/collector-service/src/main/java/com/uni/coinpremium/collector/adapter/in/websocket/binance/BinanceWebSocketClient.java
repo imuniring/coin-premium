@@ -33,11 +33,6 @@ public class BinanceWebSocketClient extends ExchangeWebSocketClient {
         return Exchange.BINANCE;
     }
 
-    @Override
-    protected String name() {
-        return "binance";
-    }
-
     // 예: wss://.../stream?streams=btcusdt@trade/ethusdt@trade
     @Override
     protected URI uri() {

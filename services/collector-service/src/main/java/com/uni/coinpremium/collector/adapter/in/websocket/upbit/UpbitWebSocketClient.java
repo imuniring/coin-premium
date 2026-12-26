@@ -34,11 +34,6 @@ public class UpbitWebSocketClient extends ExchangeWebSocketClient {
     }
 
     @Override
-    protected String name() {
-        return "upbit";
-    }
-
-    @Override
     protected URI uri() {
         return properties.url();
     }

@@ -145,11 +145,6 @@ class ExchangeWebSocketClientTest {
         }
 
         @Override
-        protected String name() {
-            return "upbit";
-        }
-
-        @Override
         protected URI uri() {
             return uri;
         }
