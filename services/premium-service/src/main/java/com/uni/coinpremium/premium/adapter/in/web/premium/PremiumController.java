@@ -1,5 +1,7 @@
-package com.uni.coinpremium.premium.adapter.in.web;
+package com.uni.coinpremium.premium.adapter.in.web.premium;
 
+import com.uni.coinpremium.premium.adapter.in.web.common.InvalidIntervalException;
+import com.uni.coinpremium.premium.adapter.in.web.common.SymbolPath;
 import com.uni.coinpremium.premium.application.service.PremiumHistoryService;
 import com.uni.coinpremium.premium.application.service.PremiumQueryService;
 import com.uni.coinpremium.premium.domain.HistoryInterval;
@@ -9,8 +11,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * 코인별 김프 조회 API
@@ -19,9 +19,6 @@ import java.util.regex.Pattern;
 @RestController
 @RequestMapping("/v1/coins/{symbol}/premium")
 public class PremiumController {
-
-    // 영문 대문자·숫자 1~20자 (DB 컬럼 VARCHAR(20)과 맞춤)
-    private static final Pattern SYMBOL_FORMAT = Pattern.compile("^[A-Z0-9]{1,20}$");
 
     private final PremiumQueryService queryService;
     private final PremiumHistoryService historyService;
@@ -37,7 +34,7 @@ public class PremiumController {
     @GetMapping
     public PremiumResponse getPremium(
             @Parameter(description = "코인 심볼 (대소문자 무관)", example = "BTC") @PathVariable String symbol) {
-        return PremiumResponse.from(queryService.getPremium(normalize(symbol)));
+        return PremiumResponse.from(queryService.getPremium(SymbolPath.normalize(symbol)));
     }
 
     @Operation(summary = "김프 추이 조회",
@@ -53,15 +50,6 @@ public class PremiumController {
             @Parameter(description = "구간 간격: 1m, 1h, 1d", example = "1h")
             @RequestParam(defaultValue = "1h") String interval) {
         HistoryInterval parsed = HistoryInterval.fromCode(interval).orElseThrow(InvalidIntervalException::new);
-        return PremiumHistoryResponse.from(historyService.getHistory(normalize(symbol), parsed, from, to));
-    }
-
-    // " btc " → "BTC", 형식이 틀리면 400 (입력값은 응답에 넣지 않음)
-    private static String normalize(String symbol) {
-        String normalized = symbol.trim().toUpperCase(Locale.ROOT);
-        if (!SYMBOL_FORMAT.matcher(normalized).matches()) {
-            throw new InvalidSymbolException();
-        }
-        return normalized;
+        return PremiumHistoryResponse.from(historyService.getHistory(SymbolPath.normalize(symbol), parsed, from, to));
     }
 }

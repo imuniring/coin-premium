@@ -8,10 +8,10 @@ import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 
+import static com.uni.coinpremium.premium.adapter.out.persistence.UtcDateTime.toInstant;
+import static com.uni.coinpremium.premium.adapter.out.persistence.UtcDateTime.utc;
 import static com.uni.coinpremium.premium.jooq.Tables.PREMIUM_SNAPSHOT;
 
 /**
@@ -51,11 +51,6 @@ public class JooqPremiumSnapshotRepository implements PremiumSnapshotRepository,
                 .where(PREMIUM_SNAPSHOT.SYMBOL.eq(symbol)
                         .and(PREMIUM_SNAPSHOT.CAPTURED_AT.ge(utc(from)))
                         .and(PREMIUM_SNAPSHOT.CAPTURED_AT.lt(utc(to))))
-                .fetch(r -> r.value1().toInstant(ZoneOffset.UTC));   // DB의 UTC 시각 → Instant
-    }
-
-    // Instant(UTC 시각) → UTC 기준 LocalDateTime (DB의 DATETIME은 시간대 정보가 없음)
-    private static LocalDateTime utc(Instant instant) {
-        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+                .fetch(r -> toInstant(r.value1()));   // DB의 UTC 시각 → Instant
     }
 }

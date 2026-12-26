@@ -1,5 +1,6 @@
-package com.uni.coinpremium.premium.adapter.in.web;
+package com.uni.coinpremium.premium.adapter.in.web.coin;
 
+import com.uni.coinpremium.premium.adapter.in.web.common.SymbolPath;
 import com.uni.coinpremium.premium.application.service.CoinQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

@@ -45,8 +45,9 @@ premium/
 │   └── exception/       비즈니스 예외: UnsupportedSymbol, MarketDataNotReady, InvalidHistoryRange
 ├── adapter/
 │   ├── in/kafka/        MarketDataKafkaListener
-│   ├── in/web/          PremiumController, PremiumExceptionHandler, ErrorCode,
-│   │                    HTTP 입력 예외: InvalidSymbol, InvalidInterval
+│   ├── in/web/          coin(CoinController), premium(PremiumController),
+│   │                    common(ApiExceptionHandler, ErrorCode, SymbolPath, RequestIdFilter,
+│   │                    HTTP 입력 예외: InvalidSymbol, InvalidInterval)
 │   ├── in/scheduler/    PremiumSnapshotScheduler
 │   ├── out/memory/      InMemoryMarketDataRepository (ConcurrentHashMap)
 │   └── out/persistence/ JooqPremiumSnapshotRepository, JooqPremiumHistoryRepository
@@ -68,9 +69,9 @@ premium/
 | 위치 | 예외 | 예 |
 | --- | --- | --- |
 | application/exception | 비즈니스 규칙 위반 (스케줄러 등 다른 입구에서도 발생) | 미지원 코인, 데이터 준비 전, 기간 초과 |
-| adapter/in/web | HTTP 문자열 입력 형식 오류 (package-private) | 심볼 형식, interval 문자열 |
+| adapter/in/web/common | HTTP 문자열 입력 형식 오류 | 심볼 형식, interval 문자열 |
 
-HTTP 상태 코드와 ProblemDetail 변환은 모두 `PremiumExceptionHandler`가 담당하며, application 예외는 HTTP를 모른다.
+HTTP 상태 코드와 ProblemDetail 변환은 모두 `ApiExceptionHandler`가 담당하며, application 예외는 HTTP를 모른다.
 
 ## collector-service 내부 구조 (헥사고날)
 
