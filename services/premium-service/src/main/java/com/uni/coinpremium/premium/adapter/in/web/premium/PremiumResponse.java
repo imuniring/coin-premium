@@ -2,6 +2,8 @@ package com.uni.coinpremium.premium.adapter.in.web.premium;
 
 import com.uni.coinpremium.premium.application.service.PremiumSnapshot;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -11,7 +13,8 @@ import java.time.Instant;
 public record PremiumResponse(
         String symbol,
         BigDecimal premiumRate,       // 김프 (%)
-        boolean stale,                // true면 시세가 오래됨 (domestic·foreign의 tradedAt으로 얼마나 지났는지 표시 가능)
+        @Schema(description = "true면 최신이 아닐 수 있는 값. 화면에 지연 표시를 하고, domestic·foreign의 tradedAt으로 얼마나 지났는지 확인")
+        boolean stale,
         Market domestic,
         Market foreign,
         Fx exchangeRate,
