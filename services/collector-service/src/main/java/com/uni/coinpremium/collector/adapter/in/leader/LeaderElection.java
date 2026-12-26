@@ -27,14 +27,21 @@ public class LeaderElection implements SmartLifecycle {
 
     // 열쇠가 내 것일 때만 기한 연장 + 살아 있던 시각 기록 (확인·연장·기록을 한 번에)
     // KEYS: [1]열쇠 [2]시각 기록   ARGV: [1]내 ID [2]기한(ms) [3]지금(epoch ms)
+    // 결과: 1 = 연장함, 0 = 열쇠가 없음, -1 = 다른 인스턴스의 열쇠
     private static final RedisScript<Long> RENEW = RedisScript.of("""
-            if redis.call('GET', KEYS[1]) == ARGV[1] then
+            local holder = redis.call('GET', KEYS[1])
+            if holder == ARGV[1] then
               redis.call('PEXPIRE', KEYS[1], ARGV[2])
               redis.call('SET', KEYS[2], ARGV[3])
               return 1
             end
-            return 0
+            if not holder then
+              return 0
+            end
+            return -1
             """, Long.class);
+    private static final long RENEWED = 1;
+    private static final long MISSING = 0;
 
     // 열쇠가 내 것일 때만 시각 기록 후 삭제 (정상 종료: 공백 시작점을 정확히 남김)
     // KEYS: [1]열쇠 [2]시각 기록   ARGV: [1]내 ID [2]지금(epoch ms)
@@ -70,10 +77,13 @@ public class LeaderElection implements SmartLifecycle {
         Instant before = Instant.now();   // 요청 전 시각 기준으로 기한을 계산해야 보수적 (응답 지연만큼 짧게 잡힘)
         try {
             if (leader) {
-                if (renew()) {
+                long result = renew();
+                if (result == RENEWED) {
                     leaseValidUntil = before.plus(properties.ttl());
+                } else if (result == MISSING) {
+                    stepDown("열쇠가 사라짐 (연장이 늦어 기한 만료, 또는 Valkey 데이터 유실)");
                 } else {
-                    stepDown("열쇠를 잃음 (기한 만료 후 다른 인스턴스가 획득)");
+                    stepDown("다른 인스턴스가 열쇠를 가져감");
                 }
             } else if (acquire()) {
                 leaseValidUntil = before.plus(properties.ttl());
@@ -117,10 +127,9 @@ public class LeaderElection implements SmartLifecycle {
         return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(KEY, instanceId, properties.ttl()));
     }
 
-    private boolean renew() {
-        Long result = redis.execute(RENEW, List.of(KEY, RENEWED_AT_KEY),
+    private long renew() {
+        return redis.execute(RENEW, List.of(KEY, RENEWED_AT_KEY),
                 instanceId, String.valueOf(properties.ttl().toMillis()), String.valueOf(Instant.now().toEpochMilli()));
-        return result != null && result == 1L;
     }
 
     private void becomeLeader() {

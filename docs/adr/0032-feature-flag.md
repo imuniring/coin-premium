@@ -76,7 +76,7 @@ C, IN_PROCESS, 서비스별.
 
 ## 운영 시 주의
 - **끌 때는 `defaultVariant`를 `"off"`로 바꾼다.**
-- **`state: "DISABLED"`는 끄기가 아니라 켜기가 된다.** 앱은 코드 기본값(on)을 받는다 (실측: `value=true, reason=DISABLED, variant=null`, errorCode 없음). 에러가 아니라서 어댑터의 평가 실패 경고 로그도 남지 않는다 (#117).
+- **`state: "DISABLED"`는 끄기가 아니라 켜기가 된다.** 앱은 코드 기본값(on)을 받는다 (실측: `value=true, reason=DISABLED, variant=null`, errorCode 없음). 에러가 아니라서 처음에는 경고 로그도 남지 않았다 (#117). 지금은 `플래그가 DISABLED` 경고를 남긴다 (#137).
 - 없는 플래그 키는 `not_found` → 코드 기본값이 쓰인다.
 - 코드 기본값은 항상 "평소 상태(on)"로 둔다. flagd 장애가 서비스 중단이 되지 않게 하기 위해서다.
 - **바꾼 뒤에는 curl(8013)로 flagd가 새 값을 답하는지 확인한다.** 플래그 파일이 1초 넘게 사라지면 flagd의 파일 감시가 영구히 멈추고, 그 뒤로는 에러 없이 옛날 값으로 답한다 (트러블슈팅 029).
