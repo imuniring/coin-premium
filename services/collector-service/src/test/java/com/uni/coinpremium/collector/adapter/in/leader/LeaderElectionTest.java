@@ -2,6 +2,9 @@ package com.uni.coinpremium.collector.adapter.in.leader;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -11,6 +14,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
@@ -94,6 +98,34 @@ class LeaderElectionTest {
         assertThat(a.election.isLeader()).isFalse();
         assertThat(a.revoked.get()).isEqualTo(1);   // 수집 중단이 불림
         assertThat(redis.opsForValue().get(LeaderElection.KEY)).isEqualTo("B-instance");   // B의 열쇠는 건드리지 않음
+    }
+
+    @Test
+    @DisplayName("리더에서 내려온 이유를 로그에서 구분한다: 열쇠가 사라짐 / 다른 인스턴스가 가져감")
+    void logsWhyLeadershipWasLost() {
+        Node a = new Node("A");
+
+        a.election.tick();                                                  // A 리더
+        redis.delete(LeaderElection.KEY);                                   // 기한이 지나 열쇠가 사라진 상황
+        assertThat(logsDuring(a.election::tick)).anyMatch(log -> log.contains("열쇠가 사라짐"));
+
+        a.election.tick();                                                  // A가 다시 리더
+        redis.opsForValue().set(LeaderElection.KEY, "B-instance");          // B가 가져간 상황
+        assertThat(logsDuring(a.election::tick)).anyMatch(log -> log.contains("다른 인스턴스가 열쇠를 가져감"));
+    }
+
+    /** 실행하는 동안 LeaderElection이 찍은 로그를 모아 돌려준다 */
+    private static List<String> logsDuring(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(LeaderElection.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(logs);
+        }
+        return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 
     @Test

@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import dev.openfeature.sdk.Client;
 import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.Reason;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 class FlagdBackfillSwitchTest {
 
@@ -50,6 +54,25 @@ class FlagdBackfillSwitchTest {
     }
 
     @Test
+    @DisplayName("플래그가 DISABLED면 켜진 채로 돌고, 착각하지 않게 경고한다")
+    void warnsWhenFlagDisabled() {
+        stub(disabled());
+        Logger logger = (Logger) LoggerFactory.getLogger(FlagdBackfillSwitch.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();   // 찍힌 로그를 목록으로 모아 줌
+        logs.start();
+        logger.addAppender(logs);
+
+        try {
+            assertThat(backfillSwitch.isEnabled()).isTrue();
+        } finally {
+            logger.detachAppender(logs);
+        }
+
+        assertThat(logs.list).hasSize(1);
+        assertThat(logs.list.getFirst().getFormattedMessage()).contains("DISABLED", "기본값(on)");
+    }
+
+    @Test
     @DisplayName("플래그 키는 flags.flagd.json과 일치한다")
     void flagKey() {
         assertThat(FlagdBackfillSwitch.FLAG_KEY).isEqualTo("backfill-enabled");
@@ -64,6 +87,13 @@ class FlagdBackfillSwitchTest {
                 .value(value)
                 .reason(Reason.STATIC.toString())
                 .build();
+    }
+
+    private static FlagEvaluationDetails<Boolean> disabled() {
+        return FlagEvaluationDetails.<Boolean>builder()
+                .value(true)   // 요청한 기본값
+                .reason(Reason.DISABLED.toString())
+                .build();      // errorCode 없음 (실측: ADR 0032)
     }
 
     private static FlagEvaluationDetails<Boolean> failure(ErrorCode code) {
