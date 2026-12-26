@@ -21,7 +21,14 @@ title: "에러 코드"
 | `INVALID_INTERVAL` | 400 | interval이 1m·1h·1d가 아님 | 허용 값 사용 |
 | `INVALID_RANGE` | 400 | from ≥ to, 또는 간격별 최대 기간 초과 | 기간 축소 (1m 1일, 1h 31일, 1d 366일) |
 | `INVALID_PARAMETER` | 400 | from·to 형식 오류 | ISO-8601 UTC 사용 |
+| `API_KEY_MISSING` | 401 | `X-API-Key` 헤더 없음 | 헤더 추가 |
+| `API_KEY_INVALID` | 401 | 등록되지 않았거나 만료·폐기된 키 | 키 확인, 필요하면 재발급 요청 |
+| `ACCESS_DENIED` | 403 | 이 키로는 쓸 수 없는 경로 | 경로 확인 |
 | `UNSUPPORTED_SYMBOL` | 404 | 수집하지 않는 코인 | 지원 코인 확인 |
+| `RATE_LIMITED` | 429 | 1분 60번 초과 | `Retry-After` 초 후 재시도 |
+| `UPSTREAM_UNAVAILABLE` | 502 | 내부 서비스에 연결할 수 없음 | 잠시 후 재시도 |
+| `UPSTREAM_TIMEOUT` | 504 | 내부 서비스 응답 지연 | 잠시 후 재시도 |
+| `AUTH_UNAVAILABLE` | 503 | 키를 확인할 수 없는 일시 장애 (키가 틀렸다는 뜻이 아님) | **같은 키로** 잠시 후 재시도 |
 | `MARKET_DATA_NOT_READY` | 503 | 시세·환율 준비 전 (`missing`에 누락 항목) | `Retry-After` 초 후 재시도 |
 | `MARKET_DATA_UNAVAILABLE` | 503 | 시세 저장소 일시 장애, 응답할 마지막 값도 없음 | 잠시 후 재시도 |
 | `HISTORY_UNAVAILABLE` | 503 | 추이 데이터 저장소 일시 장애 | 잠시 후 재시도 |
@@ -30,4 +37,4 @@ title: "에러 코드"
 
 - **현재 김프** (`GET /v1/coins/{symbol}/premium`): 시세 저장소에 장애가 나도 대부분 에러 대신 마지막으로 계산한 값을 `200`, `"stale": true`로 응답합니다. 각 시세의 `tradedAt`으로 얼마나 오래된 값인지 확인할 수 있습니다. 오래됐다는 이유로 에러를 응답하지는 않으니, [시작하기](/quickstart)의 "오래된 값 처리"를 꼭 확인하세요. 마지막 값도 없을 때만 `503 MARKET_DATA_UNAVAILABLE`입니다.
 - **김프 추이** (`GET /v1/coins/{symbol}/premium/history`): 추이 데이터 저장소 장애 시 `503 HISTORY_UNAVAILABLE`입니다. 현재 김프 조회는 영향을 받지 않습니다.
-- 두 코드 모두 일시적인 상태이므로, 몇 초 간격을 두고 재시도하세요.
+- 위 `503` 코드는 모두 일시적인 상태이므로, 몇 초 간격을 두고 재시도하세요.
